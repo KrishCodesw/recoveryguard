@@ -18,21 +18,14 @@ public record CheckEvaluation(
         List<String> limitations) {
 
     public CheckEvaluation {
-        if (checkId == null || checkId.isBlank()) {
-            throw new IllegalArgumentException("checkId must not be blank");
-        }
-        Objects.requireNonNull(kind, "kind must not be null");
-        Objects.requireNonNull(outcome, "outcome must not be null");
-        evidenceRefs = immutableNonBlankList(evidenceRefs, "evidenceRefs");
-        limitations = immutableNonBlankList(limitations, "limitations");
-    }
-
-    private static List<String> immutableNonBlankList(List<String> values, String fieldName) {
-        Objects.requireNonNull(values, fieldName + " must not be null");
-        List<String> copy = List.copyOf(values);
-        if (copy.stream().anyMatch(value -> value.isBlank())) {
-            throw new IllegalArgumentException(fieldName + " must not contain blank values");
-        }
-        return copy;
+        CheckResult validated = new CheckResult(
+                checkId, kind, required, outcome, evidenceRefs, limitations);
+        Objects.requireNonNull(validated);
+        checkId = validated.checkId();
+        kind = validated.kind();
+        required = validated.required();
+        outcome = validated.outcome();
+        evidenceRefs = validated.evidenceRefs();
+        limitations = validated.limitations();
     }
 }
