@@ -10,11 +10,9 @@ import com.recoveryguard.evidence.TimelineEntryType;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * Evaluates the persisted Kafka metadata evidence for one investigation.
@@ -60,9 +58,6 @@ public final class RecoveryEvidenceEvaluator {
         Objects.requireNonNull(timeline, "timeline must not be null");
 
         List<ClusterMetadataSnapshot> snapshots = List.copyOf(inputSnapshots);
-        if (snapshots.stream().anyMatch(Objects::isNull)) {
-            throw new IllegalArgumentException("snapshots must not contain null");
-        }
 
         String investigationRef = "investigation:" + investigationId;
         List<String> snapshotRefs = snapshotRefs(investigationId, snapshots.size());
