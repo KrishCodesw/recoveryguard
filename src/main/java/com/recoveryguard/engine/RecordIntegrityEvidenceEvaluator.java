@@ -46,6 +46,7 @@ public final class RecordIntegrityEvidenceEvaluator {
 
         String bundleRef = "record-evidence:sha256:" + loadedEvidence.documentSha256();
         List<String> sourceRefs = List.of(
+                "run:" + evidence.runId(),
                 "producer-source:" + producer.sourceId(),
                 "readback-source:" + readback.sourceId(),
                 bundleRef);
@@ -69,15 +70,11 @@ public final class RecordIntegrityEvidenceEvaluator {
 
         Map<String, ProducerRecordOutcome> producerById = new HashMap<>();
         Set<String> duplicateProducerIds = new TreeSet<>();
-        Set<String> unknownIds = new TreeSet<>();
         Set<String> topicNames = new HashSet<>();
 
         for (ProducerRecordOutcome outcome : producer.outcomes()) {
             if (outcome.outcome() == ProducerOutcome.ACKNOWLEDGED) {
                 topicNames.add(outcome.topic());
-            }
-            if (outcome.outcome() == ProducerOutcome.UNKNOWN) {
-                unknownIds.add(outcome.recordId());
             }
             if (producerById.putIfAbsent(outcome.recordId(), outcome) != null) {
                 duplicateProducerIds.add(outcome.recordId());
@@ -174,7 +171,7 @@ public final class RecordIntegrityEvidenceEvaluator {
                     append(limitations, "The producer evidence contains no confirmed acknowledgements."));
         }
 
-        if (!unknownIds.isEmpty() || !untrackedIds.isEmpty()) {
+        if (!unresolvedIds.isEmpty() || !untrackedIds.isEmpty()) {
             Set<String> unresolved = new TreeSet<>(unresolvedIds);
             unresolved.addAll(untrackedIds);
             return result(Outcome.INCONCLUSIVE,
