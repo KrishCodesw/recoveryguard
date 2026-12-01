@@ -90,6 +90,18 @@ class RecordIntegrityEvidenceEvaluatorTest {
     }
 
     @Test
+    void unacknowledgedRecordFoundInReadbackRemainsInconclusive() {
+        RecordIntegrityEvidence evidence = evidence(true, true,
+                List.of(new ProducerRecordOutcome(
+                        RECORD_ID, HASH, ProducerOutcome.NOT_ACKNOWLEDGED, null, null, null)),
+                List.of(observed(RECORD_ID, HASH, 0, 11L)));
+
+        DataIntegrityVerdict verdict = evaluate(evidence, CLUSTER_ID);
+
+        assertEquals(DataIntegrityVerdict.INCONCLUSIVE, verdict);
+    }
+
+    @Test
     void duplicateRecordIdInCompleteReadbackProvesContractViolation() {
         DataIntegrityVerdict verdict = evaluate(
                 evidence(true, true,
