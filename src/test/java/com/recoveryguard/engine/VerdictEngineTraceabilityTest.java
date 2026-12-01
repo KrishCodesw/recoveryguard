@@ -17,19 +17,36 @@ class VerdictEngineTraceabilityTest {
                         Kind.INTEGRITY_PROOF,
                         true,
                         Outcome.PASS,
+                        List.of("ledger:expected", "ledger:observed"),
+                        List.of("Lab record comparison only")),
+                new CheckResult(
+                        "a-recovery-proof",
+                        Kind.RECOVERY_PROOF,
+                        true,
+                        Outcome.PASS,
                         List.of("observation:2", "timeline:4"),
                         List.of("metadata snapshot is not atomic")),
                 new CheckResult(
-                        "a-evidence-gate",
+                        "b-evidence-gate",
                         Kind.EVIDENCE_GATE,
                         true,
                         Outcome.PASS,
                         List.of("investigation:abc"),
                         List.of())));
 
+        assertEquals(Verdict.RECOVERY_VALIDATED, result.verdict());
+        assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_VALIDATED,
+                result.dataIntegrityVerdict());
         assertEquals(List.of(
                         new CheckEvaluation(
-                                "a-evidence-gate",
+                                "a-recovery-proof",
+                                Kind.RECOVERY_PROOF,
+                                true,
+                                Outcome.PASS,
+                                List.of("observation:2", "timeline:4"),
+                                List.of("metadata snapshot is not atomic")),
+                        new CheckEvaluation(
+                                "b-evidence-gate",
                                 Kind.EVIDENCE_GATE,
                                 true,
                                 Outcome.PASS,
@@ -40,21 +57,21 @@ class VerdictEngineTraceabilityTest {
                                 Kind.INTEGRITY_PROOF,
                                 true,
                                 Outcome.PASS,
-                                List.of("observation:2", "timeline:4"),
-                                List.of("metadata snapshot is not atomic"))),
+                                List.of("ledger:expected", "ledger:observed"),
+                                List.of("Lab record comparison only"))),
                 result.checkEvaluations());
     }
 
     @Test
-    void violationResultRetainsAllFieldsAndEvidenceThatSupportsTheViolation() {
+    void recoveryFailureAndIntegrityFailureKeepTheirOwnEvidenceReferences() {
         VerdictResult result = VerdictEngine.decide(List.of(
                 new CheckResult(
-                        "required-proof",
-                        Kind.INTEGRITY_PROOF,
+                        "recovery-condition",
+                        Kind.RECOVERY_PROOF,
                         true,
-                        Outcome.PASS,
-                        List.of("ledger:baseline"),
-                        List.of()),
+                        Outcome.VIOLATION_PROVEN,
+                        List.of("snapshot:final"),
+                        List.of("Final leader was absent")),
                 new CheckResult(
                         "record-invariant",
                         Kind.INTEGRITY_PROOF,
@@ -63,7 +80,14 @@ class VerdictEngineTraceabilityTest {
                         List.of("ledger:expected", "ledger:observed"),
                         List.of("Controlled Lab evidence only"))));
 
-        assertEquals(Verdict.DATA_INTEGRITY_FAILURE, result.verdict());
+        assertEquals(Verdict.RECOVERY_FAILURE, result.verdict());
+        assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_FAILURE,
+                result.dataIntegrityVerdict());
+        assertEquals(List.of("recovery-condition"),
+                result.provenRecoveryFailureCheckIds());
+        assertEquals(List.of("record-invariant"),
+                result.provenIntegrityViolationCheckIds());
+
         assertEquals(new CheckEvaluation(
                         "record-invariant",
                         Kind.INTEGRITY_PROOF,
@@ -75,7 +99,6 @@ class VerdictEngineTraceabilityTest {
                         .filter(check -> check.checkId().equals("record-invariant"))
                         .findFirst()
                         .orElseThrow());
-        assertEquals(List.of("record-invariant"), result.provenViolationCheckIds());
     }
 
     @Test
