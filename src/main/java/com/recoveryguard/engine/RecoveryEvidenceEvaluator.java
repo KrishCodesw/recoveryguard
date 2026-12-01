@@ -48,6 +48,26 @@ public final class RecoveryEvidenceEvaluator {
             int expectedObservationCount,
             List<ClusterMetadataSnapshot> inputSnapshots,
             RecoveryTimeline timeline) {
+        return evaluate(
+                investigationId,
+                expectedClusterId,
+                captureCompleted,
+                evidenceIntegrityVerified,
+                expectedObservationCount,
+                inputSnapshots,
+                timeline,
+                null);
+    }
+
+    public List<CheckResult> evaluate(
+            String investigationId,
+            String expectedClusterId,
+            boolean captureCompleted,
+            boolean evidenceIntegrityVerified,
+            int expectedObservationCount,
+            List<ClusterMetadataSnapshot> inputSnapshots,
+            RecoveryTimeline timeline,
+            LoadedRecordIntegrityEvidence recordEvidence) {
 
         requireText(investigationId, "investigationId");
         requireText(expectedClusterId, "expectedClusterId");
@@ -121,12 +141,18 @@ public final class RecoveryEvidenceEvaluator {
         CheckResult leaderInIsrCheck = evaluateFinalLeaderInIsr(
                 investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
 
-        return List.of(
+        List<CheckResult> results = new ArrayList<>(List.of(
                 captureCheck,
                 identityCheck,
                 coverageCheck,
                 leaderPresentCheck,
-                leaderInIsrCheck);
+                leaderInIsrCheck));
+
+        if (recordEvidence != null) {
+            results.add(new RecordIntegrityEvidenceEvaluator()
+                    .evaluate(expectedClusterId, recordEvidence));
+        }
+        return List.copyOf(results);
     }
 
     private static CheckResult evaluateFinalLeaderPresence(
