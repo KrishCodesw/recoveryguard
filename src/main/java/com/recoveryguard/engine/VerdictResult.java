@@ -8,13 +8,18 @@ import java.util.Set;
 /**
  * Immutable output from the pure verdict decision function.
  *
- * Counts, check ID lists, and check evaluations are derived by the engine.
+ * Recovery and data-integrity results are independent. A positive recovery
+ * result does not imply that record integrity was assessed or validated.
  */
 public record VerdictResult(
         Verdict verdict,
-        int requiredChecksPassed,
-        int requiredChecksTotal,
-        List<String> provenViolationCheckIds,
+        DataIntegrityVerdict dataIntegrityVerdict,
+        int requiredRecoveryChecksPassed,
+        int requiredRecoveryChecksTotal,
+        int requiredIntegrityChecksPassed,
+        int requiredIntegrityChecksTotal,
+        List<String> provenRecoveryFailureCheckIds,
+        List<String> provenIntegrityViolationCheckIds,
         List<String> errorCheckIds,
         List<String> inconclusiveCheckIds,
         List<String> limitations,
@@ -22,12 +27,21 @@ public record VerdictResult(
 
     public VerdictResult {
         Objects.requireNonNull(verdict, "verdict must not be null");
-        if (requiredChecksPassed < 0
-                || requiredChecksTotal < 0
-                || requiredChecksPassed > requiredChecksTotal) {
-            throw new IllegalArgumentException("invalid required check counts");
+        Objects.requireNonNull(dataIntegrityVerdict,
+                "dataIntegrityVerdict must not be null");
+        if (requiredRecoveryChecksPassed < 0
+                || requiredRecoveryChecksTotal < 0
+                || requiredRecoveryChecksPassed > requiredRecoveryChecksTotal) {
+            throw new IllegalArgumentException("invalid required recovery check counts");
         }
-        provenViolationCheckIds = List.copyOf(provenViolationCheckIds);
+        if (requiredIntegrityChecksPassed < 0
+                || requiredIntegrityChecksTotal < 0
+                || requiredIntegrityChecksPassed > requiredIntegrityChecksTotal) {
+            throw new IllegalArgumentException("invalid required integrity check counts");
+        }
+
+        provenRecoveryFailureCheckIds = List.copyOf(provenRecoveryFailureCheckIds);
+        provenIntegrityViolationCheckIds = List.copyOf(provenIntegrityViolationCheckIds);
         errorCheckIds = List.copyOf(errorCheckIds);
         inconclusiveCheckIds = List.copyOf(inconclusiveCheckIds);
         limitations = List.copyOf(limitations);
