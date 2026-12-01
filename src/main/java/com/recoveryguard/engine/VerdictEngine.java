@@ -6,20 +6,13 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Pure verdict decision function.
+ * Pure, deterministic verdict decision function.
  *
+ * Recovery and data-integrity checks are evaluated in separate scopes.
  * No Kafka, storage, clock, logging, environment, network, or mutable global
- * dependencies are used. The same input always produces the same output or
- * the same OPEN-rule exception.
+ * dependencies are used.
  */
 public final class VerdictEngine {
-
-    private static final String OPEN_ERROR_INCONCLUSIVE =
-            "OPEN-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE";
-    private static final String OPEN_EMPTY_CHECK_LIST =
-            "OPEN-02_EMPTY_CHECK_LIST";
-    private static final String OPEN_REQUIRED_INTEGRITY_PROOF =
-            "OPEN-03_REQUIRED_INTEGRITY_PROOF_GATE";
 
     private VerdictEngine() {
     }
@@ -27,69 +20,102 @@ public final class VerdictEngine {
     public static VerdictResult decide(List<CheckResult> inputChecks) {
         Objects.requireNonNull(inputChecks, "inputChecks must not be null");
         List<CheckResult> checks = List.copyOf(inputChecks);
-
-        if (checks.isEmpty()) {
-            throw new OpenDecisionException(
-                    OPEN_EMPTY_CHECK_LIST,
-                    "OPEN-02: verdict semantics for an empty check list are undecided");
-        }
-
         ensureUniqueCheckIds(checks);
 
-        List<String> provenViolations = sortedIds(checks, Outcome.VIOLATION_PROVEN);
-        List<CheckResult> requiredChecks = checks.stream()
+        List<CheckResult> recoveryChecks = checks.stream()
+                .filter(check -> check.kind() == Kind.EVIDENCE_GATE
+                        || check.kind() == Kind.RECOVERY_PROOF)
+                .toList();
+        List<CheckResult> requiredRecoveryChecks = recoveryChecks.stream()
                 .filter(CheckResult::required)
                 .toList();
 
-        // A proven violation must not be hidden by another check's error.
-        if (!provenViolations.isEmpty()) {
-            return result(
-                    Verdict.DATA_INTEGRITY_FAILURE,
-                    checks,
-                    requiredChecks,
-                    provenViolations);
+        List<CheckResult> requiredIntegrityChecks = checks.stream()
+                .filter(check -> check.kind() == Kind.INTEGRITY_PROOF)
+                .filter(CheckResult::required)
+                .toList();
+
+        List<String> provenRecoveryFailures = sortedIds(
+                checks, Kind.RECOVERY_PROOF, Outcome.VIOLATION_PROVEN);
+        List<String> provenIntegrityViolations = sortedIds(
+                checks, Kind.INTEGRITY_PROOF, Outcome.VIOLATION_PROVEN);
+
+        Verdict recoveryVerdict = decideRecoveryVerdict(
+                requiredRecoveryChecks, provenRecoveryFailures);
+        DataIntegrityVerdict integrityVerdict = decideDataIntegrityVerdict(
+                requiredIntegrityChecks, provenIntegrityViolations);
+
+        return result(
+                recoveryVerdict,
+                integrityVerdict,
+                checks,
+                requiredRecoveryChecks,
+                requiredIntegrityChecks,
+                provenRecoveryFailures,
+                provenIntegrityViolations);
+    }
+
+    private static Verdict decideRecoveryVerdict(
+            List<CheckResult> requiredChecks,
+            List<String> provenRecoveryFailures) {
+
+        // A proven recovery failure must not be hidden by an execution error.
+        if (!provenRecoveryFailures.isEmpty()) {
+            return Verdict.RECOVERY_FAILURE;
         }
 
-        boolean hasRequiredError = requiredChecks.stream()
-                .anyMatch(check -> check.outcome() == Outcome.ERROR);
-        boolean hasRequiredIncomplete = requiredChecks.stream()
-                .anyMatch(check -> check.outcome() == Outcome.INCONCLUSIVE
+        if (hasRequiredOutcome(requiredChecks, Outcome.ERROR)) {
+            return Verdict.VALIDATION_ERROR;
+        }
+
+        if (hasRequiredIncompleteOutcome(requiredChecks)) {
+            return Verdict.INCONCLUSIVE;
+        }
+
+        boolean hasRequiredRecoveryProof = requiredChecks.stream()
+                .anyMatch(check -> check.kind() == Kind.RECOVERY_PROOF);
+        if (!hasRequiredRecoveryProof) {
+            // Evidence gates alone cannot prove that Kafka recovered correctly.
+            return Verdict.INCONCLUSIVE;
+        }
+
+        return Verdict.RECOVERY_VALIDATED;
+    }
+
+    private static DataIntegrityVerdict decideDataIntegrityVerdict(
+            List<CheckResult> requiredChecks,
+            List<String> provenIntegrityViolations) {
+
+        // A proven integrity violation must not be hidden by an execution error.
+        if (!provenIntegrityViolations.isEmpty()) {
+            return DataIntegrityVerdict.DATA_INTEGRITY_FAILURE;
+        }
+
+        if (requiredChecks.isEmpty()) {
+            return DataIntegrityVerdict.NOT_ASSESSED;
+        }
+
+        if (hasRequiredOutcome(requiredChecks, Outcome.ERROR)) {
+            return DataIntegrityVerdict.VALIDATION_ERROR;
+        }
+
+        if (hasRequiredIncompleteOutcome(requiredChecks)) {
+            return DataIntegrityVerdict.INCONCLUSIVE;
+        }
+
+        return DataIntegrityVerdict.DATA_INTEGRITY_VALIDATED;
+    }
+
+    private static boolean hasRequiredOutcome(
+            List<CheckResult> checks,
+            Outcome outcome) {
+        return checks.stream().anyMatch(check -> check.outcome() == outcome);
+    }
+
+    private static boolean hasRequiredIncompleteOutcome(List<CheckResult> checks) {
+        return checks.stream().anyMatch(check ->
+                check.outcome() == Outcome.INCONCLUSIVE
                         || check.outcome() == Outcome.NOT_RUN);
-
-        if (hasRequiredError && hasRequiredIncomplete) {
-            throw new OpenDecisionException(
-                    OPEN_ERROR_INCONCLUSIVE,
-                    "OPEN-01: precedence between required ERROR and INCONCLUSIVE/NOT_RUN "
-                            + "checks is undecided");
-        }
-
-        if (hasRequiredError) {
-            return result(Verdict.VALIDATION_ERROR, checks, requiredChecks, List.of());
-        }
-
-        if (hasRequiredIncomplete) {
-            return result(Verdict.INCONCLUSIVE, checks, requiredChecks, List.of());
-        }
-
-        boolean hasRequiredIntegrityProof = requiredChecks.stream()
-                .anyMatch(check -> check.kind() == Kind.INTEGRITY_PROOF);
-
-        if (!hasRequiredIntegrityProof) {
-            throw new OpenDecisionException(
-                    OPEN_REQUIRED_INTEGRITY_PROOF,
-                    "OPEN-03: it is undecided whether RECOVERY_VALIDATED requires "
-                            + "at least one required INTEGRITY_PROOF check");
-        }
-
-        boolean allRequiredChecksPassed = requiredChecks.stream()
-                .allMatch(check -> check.outcome() == Outcome.PASS);
-
-        if (!allRequiredChecksPassed) {
-            throw new IllegalArgumentException(
-                    "unsupported required check outcome combination");
-        }
-
-        return result(Verdict.RECOVERY_VALIDATED, checks, requiredChecks, List.of());
     }
 
     private static void ensureUniqueCheckIds(List<CheckResult> checks) {
@@ -101,25 +127,35 @@ public final class VerdictEngine {
         }
     }
 
-    private static List<String> sortedIds(List<CheckResult> checks, Outcome outcome) {
+    private static List<String> sortedIds(
+            List<CheckResult> checks,
+            Kind kind,
+            Outcome outcome) {
         return checks.stream()
-                .filter(check -> check.outcome() == outcome)
+                .filter(check -> check.kind() == kind && check.outcome() == outcome)
                 .map(CheckResult::checkId)
                 .sorted()
                 .toList();
     }
 
     private static VerdictResult result(
-            Verdict verdict,
+            Verdict recoveryVerdict,
+            DataIntegrityVerdict integrityVerdict,
             List<CheckResult> allChecks,
-            List<CheckResult> requiredChecks,
-            List<String> provenViolations) {
+            List<CheckResult> requiredRecoveryChecks,
+            List<CheckResult> requiredIntegrityChecks,
+            List<String> provenRecoveryFailures,
+            List<String> provenIntegrityViolations) {
 
-        int requiredPassed = (int) requiredChecks.stream()
-                .filter(check -> check.outcome() == Outcome.PASS)
-                .count();
+        int requiredRecoveryPassed = countPassed(requiredRecoveryChecks);
+        int requiredIntegrityPassed = countPassed(requiredIntegrityChecks);
 
-        List<String> errors = sortedIds(allChecks, Outcome.ERROR);
+        List<String> errors = allChecks.stream()
+                .filter(check -> check.outcome() == Outcome.ERROR)
+                .map(CheckResult::checkId)
+                .sorted()
+                .toList();
+
         List<String> inconclusive = allChecks.stream()
                 .filter(check -> check.outcome() == Outcome.INCONCLUSIVE
                         || check.outcome() == Outcome.NOT_RUN)
@@ -145,13 +181,23 @@ public final class VerdictEngine {
                 .toList();
 
         return new VerdictResult(
-                verdict,
-                requiredPassed,
-                requiredChecks.size(),
-                provenViolations,
+                recoveryVerdict,
+                integrityVerdict,
+                requiredRecoveryPassed,
+                requiredRecoveryChecks.size(),
+                requiredIntegrityPassed,
+                requiredIntegrityChecks.size(),
+                provenRecoveryFailures,
+                provenIntegrityViolations,
                 errors,
                 inconclusive,
                 limitations,
                 evaluations);
+    }
+
+    private static int countPassed(List<CheckResult> checks) {
+        return (int) checks.stream()
+                .filter(check -> check.outcome() == Outcome.PASS)
+                .count();
     }
 }
