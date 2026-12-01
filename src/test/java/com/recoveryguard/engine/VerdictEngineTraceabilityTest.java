@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class VerdictEngineTraceabilityTest {
 
     @Test
-    void resultRetainsEveryCheckAndItsEvidenceReferences() {
+    void resultRetainsEveryCheckAndAllEvaluationFields() {
         VerdictResult result = VerdictEngine.decide(List.of(
                 new CheckResult(
                         "z-integrity",
@@ -27,19 +27,26 @@ class VerdictEngineTraceabilityTest {
                         List.of("investigation:abc"),
                         List.of())));
 
-        assertEquals(List.of("a-evidence-gate", "z-integrity"),
-                result.checkEvaluations().stream()
-                        .map(CheckEvaluation::checkId)
-                        .toList());
-
-        CheckEvaluation integrity = result.checkEvaluations().get(1);
-        assertEquals(List.of("observation:2", "timeline:4"), integrity.evidenceRefs());
-        assertEquals(List.of("metadata snapshot is not atomic"), integrity.limitations());
-        assertEquals(2, result.checkEvaluations().size());
+        assertEquals(List.of(
+                        new CheckEvaluation(
+                                "a-evidence-gate",
+                                Kind.EVIDENCE_GATE,
+                                true,
+                                Outcome.PASS,
+                                List.of("investigation:abc"),
+                                List.of()),
+                        new CheckEvaluation(
+                                "z-integrity",
+                                Kind.INTEGRITY_PROOF,
+                                true,
+                                Outcome.PASS,
+                                List.of("observation:2", "timeline:4"),
+                                List.of("metadata snapshot is not atomic"))),
+                result.checkEvaluations());
     }
 
     @Test
-    void violationResultRetainsTheEvidenceThatSupportsTheViolation() {
+    void violationResultRetainsAllFieldsAndEvidenceThatSupportsTheViolation() {
         VerdictResult result = VerdictEngine.decide(List.of(
                 new CheckResult(
                         "required-proof",
@@ -57,13 +64,17 @@ class VerdictEngineTraceabilityTest {
                         List.of("Controlled Lab evidence only"))));
 
         assertEquals(Verdict.DATA_INTEGRITY_FAILURE, result.verdict());
-        CheckEvaluation violation = result.checkEvaluations().stream()
-                .filter(check -> check.checkId().equals("record-invariant"))
-                .findFirst()
-                .orElseThrow();
-
-        assertEquals(List.of("ledger:expected", "ledger:observed"),
-                violation.evidenceRefs());
+        assertEquals(new CheckEvaluation(
+                        "record-invariant",
+                        Kind.INTEGRITY_PROOF,
+                        false,
+                        Outcome.VIOLATION_PROVEN,
+                        List.of("ledger:expected", "ledger:observed"),
+                        List.of("Controlled Lab evidence only")),
+                result.checkEvaluations().stream()
+                        .filter(check -> check.checkId().equals("record-invariant"))
+                        .findFirst()
+                        .orElseThrow());
         assertEquals(List.of("record-invariant"), result.provenViolationCheckIds());
     }
 
