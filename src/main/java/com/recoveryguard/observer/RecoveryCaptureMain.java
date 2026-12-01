@@ -1,6 +1,10 @@
 package com.recoveryguard.observer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.recoveryguard.engine.CheckResult;
+import com.recoveryguard.engine.RecoveryEvidenceEvaluator;
+import com.recoveryguard.engine.VerdictEngine;
+import com.recoveryguard.engine.VerdictResult;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
@@ -94,7 +98,17 @@ public final class RecoveryCaptureMain {
             store.verifyIntegrity(investigationId);
             store.completeInvestigation(investigationId, Instant.now());
 
-            Report report = createReport(store.findInvestigation(investigationId), snapshots, timeline);
+            InvestigationMetadata metadata = store.findInvestigation(investigationId);
+            List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluate(
+                    investigationId.toString(),
+                    metadata.clusterId(),
+                    metadata.status() == com.recoveryguard.persistence.InvestigationStatus.COMPLETED,
+                    true,
+                    options.observations(),
+                    snapshots,
+                    timeline);
+            VerdictResult validation = VerdictEngine.decide(checks);
+            Report report = createReport(metadata, snapshots, timeline, validation);
             ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
             String json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report);
             if (options.report() == null) {
@@ -108,6 +122,8 @@ public final class RecoveryCaptureMain {
                 output.println("Evidence report written: " + options.report());
                 output.println("investigation.id=" + investigationId);
                 output.println("status=COMPLETED");
+                output.println("recovery.verdict=" + validation.verdict());
+                output.println("data.integrity.verdict=" + validation.dataIntegrityVerdict());
             }
             return 0;
         } catch (InterruptedException exception) {
@@ -125,7 +141,8 @@ public final class RecoveryCaptureMain {
     private static Report createReport(
             InvestigationMetadata metadata,
             List<ClusterMetadataSnapshot> snapshots,
-            RecoveryTimeline timeline) {
+            RecoveryTimeline timeline,
+            VerdictResult validation) {
         Map<RecoverySignal, Long> signalCounts = new EnumMap<>(RecoverySignal.class);
         for (RecoverySignal signal : RecoverySignal.values()) {
             signalCounts.put(signal, 0L);
@@ -176,6 +193,7 @@ public final class RecoveryCaptureMain {
                 last.partitions().size(),
                 signalCounts,
                 "VERIFIED",
+                validation,
                 false,
                 false,
                 false,
@@ -280,6 +298,7 @@ public final class RecoveryCaptureMain {
             int finalPartitionCount,
             Map<RecoverySignal, Long> detectedSignalCounts,
             String evidenceIntegrity,
+            VerdictResult validation,
             boolean recordsRead,
             boolean consumerGroupJoined,
             boolean offsetsCommitted,
