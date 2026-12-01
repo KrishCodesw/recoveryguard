@@ -50,11 +50,11 @@ class RecoveryEvidenceEvaluatorTest {
         assertEquals(DataIntegrityVerdict.NOT_ASSESSED, result.dataIntegrityVerdict());
         assertEquals(Outcome.VIOLATION_PROVEN,
                 check(result, "METADATA_FINAL_LEADER_IN_ISR").outcome());
+        assertEquals(List.of("METADATA_FINAL_LEADER_IN_ISR"),
+                result.provenRecoveryFailureCheckIds());
         assertEquals(List.of(
                         "investigation:" + INVESTIGATION_ID + "/observation:1/partition:orders:0"),
-                result.provenRecoveryFailureCheckIds().isEmpty()
-                        ? List.of()
-                        : check(result, "METADATA_FINAL_LEADER_IN_ISR").evidenceRefs());
+                check(result, "METADATA_FINAL_LEADER_IN_ISR").evidenceRefs());
     }
 
     @Test
@@ -134,16 +134,9 @@ class RecoveryEvidenceEvaluatorTest {
         return VerdictEngine.decide(checks);
     }
 
-    private static CheckResult check(VerdictResult result, String checkId) {
+    private static CheckEvaluation check(VerdictResult result, String checkId) {
         return result.checkEvaluations().stream()
                 .filter(evaluation -> evaluation.checkId().equals(checkId))
-                .map(evaluation -> new CheckResult(
-                        evaluation.checkId(),
-                        evaluation.kind(),
-                        evaluation.required(),
-                        evaluation.outcome(),
-                        evaluation.evidenceRefs(),
-                        evaluation.limitations()))
                 .findFirst()
                 .orElseThrow();
     }
