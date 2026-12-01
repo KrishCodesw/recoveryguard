@@ -2,6 +2,8 @@ package com.recoveryguard.observer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recoveryguard.engine.CheckResult;
+import com.recoveryguard.engine.JsonRecordIntegrityEvidenceSource;
+import com.recoveryguard.engine.LoadedRecordIntegrityEvidence;
 import com.recoveryguard.engine.RecoveryEvidenceEvaluator;
 import com.recoveryguard.engine.VerdictEngine;
 import com.recoveryguard.engine.VerdictResult;
@@ -100,6 +102,9 @@ public final class RecoveryCaptureMain {
             store.completeInvestigation(investigationId, Instant.now());
 
             InvestigationMetadata metadata = store.findInvestigation(investigationId);
+            LoadedRecordIntegrityEvidence recordEvidence = options.recordEvidence() == null
+                    ? null
+                    : new JsonRecordIntegrityEvidenceSource().load(options.recordEvidence());
             List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluate(
                     investigationId.toString(),
                     metadata.clusterId(),
@@ -107,7 +112,8 @@ public final class RecoveryCaptureMain {
                     true,
                     options.observations(),
                     snapshots,
-                    timeline);
+                    timeline,
+                    recordEvidence);
             VerdictResult validation = VerdictEngine.decide(checks);
             Report report = createReport(metadata, snapshots, timeline, validation);
             ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
@@ -213,6 +219,7 @@ public final class RecoveryCaptureMain {
         Path config = null;
         Path database = Path.of("recoveryguard-evidence.db");
         Path report = null;
+        Path recordEvidence = null;
         int observations = DEFAULT_OBSERVATIONS;
         int interval = DEFAULT_INTERVAL_MS;
         int timeout = DEFAULT_TIMEOUT_MS;
@@ -226,6 +233,7 @@ public final class RecoveryCaptureMain {
                 case "--client-config" -> config = Path.of(value(args, ++index, option));
                 case "--database" -> database = Path.of(value(args, ++index, option));
                 case "--report" -> report = Path.of(value(args, ++index, option));
+                case "--record-evidence" -> recordEvidence = Path.of(value(args, ++index, option));
                 case "--observations" -> observations = integer(args, ++index, option);
                 case "--interval-ms" -> interval = integer(args, ++index, option);
                 case "--timeout-ms" -> timeout = integer(args, ++index, option);
@@ -234,7 +242,8 @@ public final class RecoveryCaptureMain {
         }
 
         if (help) {
-            return new Options(bootstrap, config, database, report, observations, interval, timeout, true);
+            return new Options(bootstrap, config, database, report, recordEvidence,
+                    observations, interval, timeout, true);
         }
         if (bootstrap == null || bootstrap.isBlank()) {
             throw new IllegalArgumentException("--bootstrap-server is required");
@@ -248,7 +257,8 @@ public final class RecoveryCaptureMain {
         if (timeout < 100 || timeout > 120_000) {
             throw new IllegalArgumentException("--timeout-ms must be between 100 and 120000");
         }
-        return new Options(bootstrap, config, database, report, observations, interval, timeout, false);
+        return new Options(bootstrap, config, database, report, recordEvidence,
+                observations, interval, timeout, false);
     }
 
     private static String value(String[] args, int index, String option) {
@@ -270,7 +280,8 @@ public final class RecoveryCaptureMain {
         output.println("Usage: RecoveryCaptureMain --bootstrap-server <host:port[,host:port...]>");
         output.println("       [--client-config <properties-file>] [--database <sqlite-file>]");
         output.println("       [--observations <2..10000>] [--interval-ms <0..600000>]");
-        output.println("       [--timeout-ms <100..120000>] [--report <json-file>] [--help]");
+        output.println("       [--timeout-ms <100..120000>] [--report <json-file>]");
+        output.println("       [--record-evidence <external-json-file>] [--help]");
     }
 
     private record Options(
@@ -278,6 +289,7 @@ public final class RecoveryCaptureMain {
             Path clientConfig,
             Path database,
             Path report,
+            Path recordEvidence,
             int observations,
             int intervalMs,
             int timeoutMs,
