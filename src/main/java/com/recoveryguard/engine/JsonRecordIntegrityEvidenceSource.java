@@ -13,6 +13,8 @@ import java.util.Objects;
 /** Reads a versioned JSON evidence bundle from an external evidence source. */
 public final class JsonRecordIntegrityEvidenceSource implements RecordIntegrityEvidenceSource {
 
+    private static final long MAX_BUNDLE_BYTES = 64L * 1024 * 1024;
+
     private final ObjectMapper mapper;
 
     public JsonRecordIntegrityEvidenceSource() {
@@ -29,6 +31,14 @@ public final class JsonRecordIntegrityEvidenceSource implements RecordIntegrityE
         Path normalized = source.toAbsolutePath().normalize();
         if (!Files.isRegularFile(normalized)) {
             throw new IOException("Record-integrity evidence file does not exist: " + normalized);
+        }
+
+        long fileSize = Files.size(normalized);
+        if (fileSize == 0) {
+            throw new IOException("Record-integrity evidence file is empty");
+        }
+        if (fileSize > MAX_BUNDLE_BYTES) {
+            throw new IOException("Record-integrity evidence file exceeds 64 MiB");
         }
 
         byte[] bytes = Files.readAllBytes(normalized);
