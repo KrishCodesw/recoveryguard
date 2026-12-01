@@ -7,8 +7,8 @@ import java.util.Objects;
  * Immutable result from one validation check.
  *
  * @param checkId stable identifier for the check
- * @param kind role of the check
- * @param required whether this check is required for a positive verdict
+ * @param kind scope and role of the check
+ * @param required whether this check is required for a positive result in its scope
  * @param outcome result produced by the check
  * @param evidenceRefs evidence identifiers supporting the result
  * @param limitations known limits of this check result
@@ -37,9 +37,9 @@ public record CheckResult(
             throw new IllegalArgumentException("WARN is reserved for optional ADVISORY checks");
         }
         if (outcome == Outcome.VIOLATION_PROVEN) {
-            if (kind != Kind.INTEGRITY_PROOF) {
+            if (kind != Kind.RECOVERY_PROOF && kind != Kind.INTEGRITY_PROOF) {
                 throw new IllegalArgumentException(
-                        "VIOLATION_PROVEN is valid only for INTEGRITY_PROOF checks");
+                        "VIOLATION_PROVEN is valid only for RECOVERY_PROOF or INTEGRITY_PROOF checks");
             }
             if (evidenceRefs.isEmpty()) {
                 throw new IllegalArgumentException(
