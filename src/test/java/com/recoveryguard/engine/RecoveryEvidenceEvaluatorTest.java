@@ -101,6 +101,46 @@ class RecoveryEvidenceEvaluatorTest {
     }
 
     @Test
+    void externalRecordEvidenceProducesIndependentIntegrityVerdict() {
+        List<ClusterMetadataSnapshot> snapshots = snapshots(
+                CLUSTER_ID,
+                new PartitionMetadataSnapshot(1, Set.of(1, 2, 3), Set.of(1, 2, 3)));
+        LoadedRecordIntegrityEvidence recordEvidence = new LoadedRecordIntegrityEvidence(
+                new RecordIntegrityEvidence(
+                        1,
+                        CLUSTER_ID,
+                        "run-004",
+                        new RecordIntegrityEvidence.ProducerAcknowledgementSource(
+                                "producer-ledger", true,
+                                List.of(new RecordIntegrityEvidence.ProducerRecordOutcome(
+                                        "record-001", "a".repeat(64),
+                                        RecordIntegrityEvidence.ProducerOutcome.ACKNOWLEDGED,
+                                        "orders", 0, 11L))),
+                        new RecordIntegrityEvidence.PostRecoveryReadbackSource(
+                                "independent-readback", true,
+                                List.of(new RecordIntegrityEvidence.ObservedRecord(
+                                        "record-001", "a".repeat(64), "orders", 0, 11L)))),
+                "c".repeat(64));
+
+        List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluate(
+                INVESTIGATION_ID,
+                CLUSTER_ID,
+                true,
+                true,
+                2,
+                snapshots,
+                timeline(CLUSTER_ID, snapshots),
+                recordEvidence);
+        VerdictResult result = VerdictEngine.decide(checks);
+
+        assertEquals(Verdict.RECOVERY_VALIDATED, result.verdict());
+        assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_VALIDATED,
+                result.dataIntegrityVerdict());
+        assertEquals(Outcome.PASS,
+                check(result, "RECORD_ACKNOWLEDGEMENTS_PRESERVED").outcome());
+    }
+
+    @Test
     void incompleteObservationCoveragePreventsMetadataFromProvingRecoveryFailure() {
         List<ClusterMetadataSnapshot> snapshots = snapshots(
                 CLUSTER_ID,
