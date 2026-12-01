@@ -1,6 +1,5 @@
 package com.recoveryguard.engine;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -128,13 +127,21 @@ public final class VerdictEngine {
                 .sorted()
                 .toList();
 
-        List<String> collectedLimitations = new ArrayList<>();
-        for (CheckResult check : allChecks) {
-            collectedLimitations.addAll(check.limitations());
-        }
-        List<String> limitations = collectedLimitations.stream()
+        List<String> limitations = allChecks.stream()
+                .flatMap(check -> check.limitations().stream())
                 .distinct()
                 .sorted()
+                .toList();
+
+        List<CheckEvaluation> evaluations = allChecks.stream()
+                .map(check -> new CheckEvaluation(
+                        check.checkId(),
+                        check.kind(),
+                        check.required(),
+                        check.outcome(),
+                        check.evidenceRefs(),
+                        check.limitations()))
+                .sorted((left, right) -> left.checkId().compareTo(right.checkId()))
                 .toList();
 
         return new VerdictResult(
@@ -144,6 +151,7 @@ public final class VerdictEngine {
                 provenViolations,
                 errors,
                 inconclusive,
-                limitations);
+                limitations,
+                evaluations);
     }
 }
