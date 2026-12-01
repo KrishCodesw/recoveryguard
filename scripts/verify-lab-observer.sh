@@ -155,12 +155,24 @@ failure_status=0
   bash scripts/rg-00-leader-failure.sh \
     "$failure_run" "$failure_topic" "$capture_dir/lab-runs"
 ) || failure_status=$?
-wait "$capture_pid"
-if [[ "$failure_status" -ne 0 ]]; then
-  cat "$capture_dir/failure-capture.log"
-  echo "Controlled Lab leader failure did not complete." >&2
-  exit "$failure_status"
+capture_status=0
+wait "$capture_pid" || capture_status=$?
+
+if [[ "$failure_status" -ne 0 || "$capture_status" -ne 0 ]]; then
+  echo "Controlled failure status: $failure_status" >&2
+  echo "Recovery capture status: $capture_status" >&2
+  echo "Recovery capture log:" >&2
+  cat "$capture_dir/failure-capture.log" >&2
+  if [[ "$failure_status" -ne 0 ]]; then
+    echo "Controlled Lab leader failure did not complete." >&2
+    exit "$failure_status"
+  fi
+  echo "RecoveryGuard capture process failed." >&2
+  exit "$capture_status"
 fi
+
+test -s "$capture_dir/failure.db"
+test -s "$capture_dir/failure.json"
 jq -e '
   .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
