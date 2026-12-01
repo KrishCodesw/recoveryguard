@@ -180,7 +180,7 @@ public final class RecoveryCaptureMain {
                 .toList();
 
         return new Report(
-                1,
+                2,
                 metadata.investigationId(),
                 metadata.clusterId(),
                 metadata.status().name(),
