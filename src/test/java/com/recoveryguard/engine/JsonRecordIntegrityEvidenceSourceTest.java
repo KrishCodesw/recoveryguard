@@ -78,6 +78,36 @@ class JsonRecordIntegrityEvidenceSourceTest {
     }
 
     @Test
+    void rejectsReadbackRecordWithoutPartition() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        com.fasterxml.jackson.databind.node.ObjectNode root =
+                (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(sampleEvidence());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) root
+                .path("postRecoveryReadback").path("records").get(0)).remove("partition");
+        Path path = tempDir.resolve("missing-partition.json");
+        mapper.writeValue(path.toFile(), root);
+
+        assertThrows(IOException.class,
+                () -> new JsonRecordIntegrityEvidenceSource().load(path));
+    }
+
+    @Test
+    void rejectsReadbackRecordWithoutOffset() throws Exception {
+        com.fasterxml.jackson.databind.ObjectMapper mapper =
+                new com.fasterxml.jackson.databind.ObjectMapper();
+        com.fasterxml.jackson.databind.node.ObjectNode root =
+                (com.fasterxml.jackson.databind.node.ObjectNode) mapper.valueToTree(sampleEvidence());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) root
+                .path("postRecoveryReadback").path("records").get(0)).remove("offset");
+        Path path = tempDir.resolve("missing-offset.json");
+        mapper.writeValue(path.toFile(), root);
+
+        assertThrows(IOException.class,
+                () -> new JsonRecordIntegrityEvidenceSource().load(path));
+    }
+
+    @Test
     void rejectsBundleLargerThanConfiguredLimit() throws Exception {
         Path path = tempDir.resolve("oversized.json");
         try (var output = Files.newOutputStream(path)) {
