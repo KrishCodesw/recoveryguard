@@ -81,6 +81,9 @@ jq -e '
   and .observationCount == 3
   and .timelineEntryCount >= 3
   and .evidenceIntegrity == "VERIFIED"
+  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.dataIntegrityVerdict == "NOT_ASSESSED"
+  and ([.validation.checkEvaluations[] | select(.checkId == "METADATA_FINAL_LEADER_IN_ISR" and .outcome == "PASS")] | length) == 1
   and .recordsRead == false
   and .consumerGroupJoined == false
   and .offsetsCommitted == false
@@ -180,6 +183,9 @@ test -s "$capture_dir/failure.json"
 jq -e '
   .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
+  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.dataIntegrityVerdict == "NOT_ASSESSED"
+  and ([.validation.checkEvaluations[] | select(.checkId == "METADATA_FINAL_LEADER_IN_ISR" and .outcome == "PASS")] | length) == 1
   and ([.timeline[] | select(.signal == "LEADER_CHANGED")] | length) >= 1
 ' "$capture_dir/failure.json" >/dev/null
 
