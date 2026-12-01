@@ -74,14 +74,15 @@ public record RecordIntegrityEvidence(
             String recordId,
             String payloadSha256,
             String topic,
-            int partition,
-            long offset) {
+            Integer partition,
+            Long offset) {
         public ObservedRecord {
             requireText(recordId, "recordId");
             requireHash(payloadSha256, "payloadSha256");
             requireText(topic, "topic");
-            if (partition < 0 || offset < 0) {
-                throw new IllegalArgumentException("observed partition and offset must be non-negative");
+            if (partition == null || offset == null || partition < 0 || offset < 0) {
+                throw new IllegalArgumentException(
+                        "observed record requires a non-negative partition and offset");
             }
         }
     }
