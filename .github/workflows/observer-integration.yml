@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: KrishCodesw/recoveryguard-lab
-          ref: eacb9bf4ce888980dfac1e4134d13f8f0225357d
+          ref: b34765bf6450699906ff760d59d2b806ab273d5f
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
