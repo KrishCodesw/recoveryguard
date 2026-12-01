@@ -76,7 +76,7 @@ printf '%s\n' "$capture_output"
 test -s "$capture_dir/evidence.db"
 test -s "$capture_dir/report.json"
 jq -e '
-  .schemaVersion == 1
+  .schemaVersion == 2
   and .status == "COMPLETED"
   and .observationCount == 3
   and .timelineEntryCount >= 3
