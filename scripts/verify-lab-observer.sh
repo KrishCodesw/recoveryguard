@@ -123,6 +123,10 @@ jq -S '{
 }' "$capture_dir/repeat.json" > "$capture_dir/second-stable.json"
 cmp "$capture_dir/first-stable.json" "$capture_dir/second-stable.json"
 
+# The scenario stops broker 1. Recovery capture must bootstrap through the
+# remaining brokers so that it can continue observing during that failure.
+failure_bootstrap_servers="${KAFKA_FAILURE_BOOTSTRAP_SERVERS:-localhost:29092,localhost:39092,localhost:49092}"
+
 # Run a controlled leader failure while RecoveryGuard polls metadata.
 lab_dir=".ci/recoveryguard-lab"
 failure_topic="recoveryguard-observer-recovery-check"
@@ -145,7 +149,7 @@ failure_run="observer-integration-rg00"
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 60 --interval-ms 500 --database ${capture_dir}/failure.db --report ${capture_dir}/failure.json" \
+  "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 60 --interval-ms 500 --database ${capture_dir}/failure.db --report ${capture_dir}/failure.json" \
   > "$capture_dir/failure-capture.log" 2>&1 &
 capture_pid=$!
 sleep 2
