@@ -1,7 +1,7 @@
 # Validation Contract
 
 **Component:** Stage 4 Validation Engine  
-**Status:** Draft for project-owner review  
+**Status:** Approved design decisions; implementation pending  
 **Implementation baseline:** Stage 4 PR #10, merged to `main`
 
 ## 1. Purpose
@@ -16,7 +16,7 @@ The Validation Engine must make three things explicit:
 2. What the check can prove.
 3. What remains unknown after the check runs.
 
-This document is a design contract. Candidate checks below are not approved product rules until they are reviewed and accepted.
+This document records the approved Stage 4 verdict decisions. Candidate checks below remain proposals until their identifiers, evidence requirements, and required/optional status are approved.
 
 ## 2. Processing model
 
@@ -96,7 +96,9 @@ Do not put credentials, record payloads, customer secrets, or other sensitive da
 
 A metadata check must not return `VIOLATION_PROVEN` for record loss or acknowledged-write loss. Metadata alone cannot prove those claims.
 
-The current model has no general `RECOVERY_FAILURE` outcome. Do not use `VIOLATION_PROVEN` as a substitute for a failed availability or recovery-state check. This is a contract gap that requires an explicit design decision before such checks can produce a negative recovery verdict.
+The check outcome model and the overall verdict model are separate contracts. `VIOLATION_PROVEN` remains limited to an integrity-proof check. Do not use it as a substitute for a failed recovery-state check.
+
+The approved verdict model includes a separate `RECOVERY_FAILURE` verdict. The evidence conditions that prove a recovery failure, and the check-level representation required to support that verdict, must be specified before the corresponding evaluator is implemented.
 
 ## 5. Candidate check catalogue
 
@@ -113,28 +115,42 @@ The following checks are candidates for the first metadata validation profile. T
 
 The record-level candidate is not implemented by the Observer. It is shown to define the evidence required for that claim, not to imply that RecoveryGuard currently has a customer integration.
 
-## 6. Verdict contract and unresolved decisions
+## 6. Verdict contract and approved decisions
 
-The current internal verdict values are:
+The approved internal verdict values are:
 
 - `RECOVERY_VALIDATED`
+- `RECOVERY_FAILURE`
 - `DATA_INTEGRITY_FAILURE`
 - `INCONCLUSIVE`
 - `VALIDATION_ERROR`
 
 They are not yet a stable external API or customer report schema.
 
-The current engine decision table is implemented as a prototype. These three decisions remain open:
+### 6.1 Validation scopes
 
-| ID | Decision | Required before |
+RecoveryGuard must report metadata recovery validation and data integrity validation as separate scopes.
+
+- `RECOVERY_VALIDATED` means that the approved metadata recovery checks passed for the declared recovery scope. It does not mean that acknowledged records were preserved.
+- `RECOVERY_FAILURE` means that approved evidence proves that the declared recovery condition failed.
+- `DATA_INTEGRITY_FAILURE` means that independent record-level evidence proves that the declared data integrity invariant was violated.
+- A metadata-only investigation must not report data integrity as validated.
+- If the investigation has no approved independent record-level evidence, data integrity remains unassessed. The report must make this limit clear.
+- A failure in one scope must not be silently re-labelled as a failure in the other scope.
+
+The exact result schema for carrying both scopes will be defined before the external report/API contract is approved.
+
+### 6.2 Approved decision record
+
+| ID | Decision | Approved resolution |
 |---|---|---|
-| `OPEN-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE` | Precedence when required checks include both `ERROR` and `INCONCLUSIVE` or `NOT_RUN` | Any production verdict contract |
-| `OPEN-02_EMPTY_CHECK_LIST` | Meaning of an empty check list | Any production verdict contract |
-| `OPEN-03_REQUIRED_INTEGRITY_PROOF_GATE` | Whether a positive verdict requires at least one required integrity-proof check | Any positive verdict contract |
+| `OPEN-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE` | Required checks include both `ERROR` and `INCONCLUSIVE` or `NOT_RUN` | Preserve every check result. Return `VALIDATION_ERROR` as the overall verdict when a required check has `ERROR`; retain all inconclusive and not-run results as visible check-level findings. If there is no required error but at least one required check is inconclusive or not run, return `INCONCLUSIVE`. |
+| `OPEN-02_EMPTY_CHECK_LIST` | The engine receives no checks | Return `INCONCLUSIVE`. An empty check list must never produce a positive verdict. |
+| `OPEN-03_REQUIRED_INTEGRITY_PROOF_GATE` | Whether a positive recovery verdict requires an integrity-proof check | Use separate metadata recovery and data integrity scopes. Metadata recovery may be validated without claiming data integrity. Data integrity must remain unassessed unless independent record-level evidence is evaluated. |
 
-The engine currently throws `OpenDecisionException` when one of these unresolved decisions affects the result. These exceptions are development guards. They are not product verdicts.
+These three decisions are resolved by project-owner approval. Remove their runtime open-decision guards only as part of a reviewed implementation change that updates the decision table and tests.
 
-No downstream component may assume an answer to an OPEN decision.
+No downstream component may interpret `RECOVERY_VALIDATED` as proof of record integrity.
 
 ## 7. Required properties of check evaluators
 
@@ -158,9 +174,9 @@ Before implementation, the project owner must approve:
 - the first validation profile and its check IDs;
 - the required/optional status of each check;
 - the evidence scope and exact pass condition;
-- how each non-pass condition maps to the current outcome model;
-- any change to verdict values or precedence;
-- any change to the three OPEN decisions.
+- how recovery-failure evidence maps to check outcomes and the `RECOVERY_FAILURE` verdict;
+- the result schema that carries metadata recovery and data integrity scopes separately;
+- the approved non-pass mappings and verdict precedence.
 
 A reviewed pull request must update this contract, the decision table, tests, and implementation together. Do not change verdict semantics as an incidental part of adding evidence traceability.
 
@@ -170,8 +186,10 @@ A reviewed pull request must update this contract, the decision table, tests, an
 |---|---|
 | Immutable check input model | Implemented |
 | Pure verdict decision function | Implemented prototype |
-| OPEN decision guards | Implemented |
+| OPEN decision guards | Implemented prototype; removal requires the approved decision implementation |
 | Check-level evidence and limitation traceability | Implemented |
 | Evidence-backed metadata check evaluators | Not implemented |
 | Independent record-integrity check integration | Not implemented |
 | Approved external verdict/report schema | Not approved |
+| Separate metadata recovery and data integrity scopes | Approved design; result schema pending |
+| `RECOVERY_FAILURE` verdict | Approved; evidence mapping and implementation pending |
