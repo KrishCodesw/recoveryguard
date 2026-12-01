@@ -137,9 +137,9 @@ class VerdictEngineDecisionTableTest {
         VerdictResult result = VerdictEngine.decide(List.of(
                 check("recovery-proof", Kind.RECOVERY_PROOF, true, Outcome.PASS),
                 check("optional-integrity-violation", Kind.INTEGRITY_PROOF, false,
-                        Outcome.VIOLATION_PROVEN, "evidence:record")))
+                        Outcome.VIOLATION_PROVEN, "evidence:record")));
 
-        ;
+
 
         assertEquals(Verdict.RECOVERY_VALIDATED, result.verdict());
         assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_FAILURE,
