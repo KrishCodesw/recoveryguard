@@ -86,13 +86,22 @@ public final class RecordIntegrityEvidenceEvaluator {
 
         if (!duplicateProducerIds.isEmpty()) {
             return result(Outcome.INCONCLUSIVE,
-                    recordRefs(sourceRefs, duplicateProducerIds, Set.of()),
+                    recordRefs(sourceRefs, duplicateProducerIds),
                     append(limitations, "Producer evidence contains duplicate record outcomes."));
         }
 
         if (topicNames.size() > 1) {
             return result(Outcome.INCONCLUSIVE, sourceRefs,
                     append(limitations, "Producer evidence contains more than one topic."));
+        }
+        if (topicNames.size() == 1) {
+            String expectedTopic = topicNames.iterator().next();
+            boolean foreignTopic = readback.records().stream()
+                    .anyMatch(record -> !expectedTopic.equals(record.topic()));
+            if (foreignTopic) {
+                return result(Outcome.INCONCLUSIVE, sourceRefs,
+                        append(limitations, "Readback evidence contains records outside the acknowledged topic."));
+            }
         }
 
         Map<String, List<ObservedRecord>> observedById = new HashMap<>();
@@ -109,7 +118,7 @@ public final class RecordIntegrityEvidenceEvaluator {
         }
         if (!duplicateObservedIds.isEmpty()) {
             return result(Outcome.VIOLATION_PROVEN,
-                    recordRefs(sourceRefs, duplicateObservedIds, Set.of()),
+                    recordRefs(sourceRefs, duplicateObservedIds),
                     append(limitations, "The complete readback contains duplicate record IDs."));
         }
 
@@ -126,7 +135,8 @@ public final class RecordIntegrityEvidenceEvaluator {
 
         for (ProducerRecordOutcome expected : producer.outcomes()) {
             if (expected.outcome() != ProducerOutcome.ACKNOWLEDGED) {
-                if (expected.outcome() == ProducerOutcome.UNKNOWN) {
+                if (expected.outcome() == ProducerOutcome.UNKNOWN
+                        || observedById.containsKey(expected.recordId())) {
                     unresolvedIds.add(expected.recordId());
                 }
                 continue;
@@ -154,7 +164,7 @@ public final class RecordIntegrityEvidenceEvaluator {
 
         if (!violatingIds.isEmpty()) {
             return result(Outcome.VIOLATION_PROVEN,
-                    recordRefs(sourceRefs, violatingIds, untrackedIds),
+                    recordRefs(sourceRefs, union(violatingIds, untrackedIds)),
                     append(limitations,
                             "One or more producer-acknowledged records are missing or do not match their acknowledged payload and location."));
         }
@@ -168,12 +178,12 @@ public final class RecordIntegrityEvidenceEvaluator {
             Set<String> unresolved = new TreeSet<>(unresolvedIds);
             unresolved.addAll(untrackedIds);
             return result(Outcome.INCONCLUSIVE,
-                    recordRefs(sourceRefs, unresolved, Set.of()),
+                    recordRefs(sourceRefs, unresolved),
                     append(limitations, UNKNOWN_LIMITATION));
         }
 
         return result(Outcome.PASS,
-                recordRefs(sourceRefs, Set.of(), Set.of()),
+                recordRefs(sourceRefs, Set.of()),
                 limitations);
     }
 
@@ -192,12 +202,16 @@ public final class RecordIntegrityEvidenceEvaluator {
 
     private static List<String> recordRefs(
             List<String> sourceRefs,
-            Set<String> unresolvedIds,
-            Set<String> unused) {
+            Set<String> recordIds) {
         TreeSet<String> refs = new TreeSet<>(sourceRefs);
-        unresolvedIds.forEach(id -> refs.add("record:" + id));
-        unused.forEach(id -> refs.add("record:" + id));
+        recordIds.forEach(id -> refs.add("record:" + id));
         return List.copyOf(refs);
+    }
+
+    private static Set<String> union(Set<String> left, Set<String> right) {
+        Set<String> combined = new TreeSet<>(left);
+        combined.addAll(right);
+        return combined;
     }
 
     private static List<String> append(List<String> values, String additional) {
