@@ -11,6 +11,7 @@ import com.recoveryguard.evidence.RecoveryTimelineEntry;
 import com.recoveryguard.evidence.RecoverySignal;
 import com.recoveryguard.evidence.RecoveryTimelineReconstructor;
 import com.recoveryguard.persistence.InvestigationMetadata;
+import com.recoveryguard.persistence.InvestigationStatus;
 import com.recoveryguard.persistence.SQLiteEvidenceStore;
 
 import java.io.IOException;
@@ -102,7 +103,7 @@ public final class RecoveryCaptureMain {
             List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluate(
                     investigationId.toString(),
                     metadata.clusterId(),
-                    metadata.status() == com.recoveryguard.persistence.InvestigationStatus.COMPLETED,
+                    metadata.status() == InvestigationStatus.COMPLETED,
                     true,
                     options.observations(),
                     snapshots,
