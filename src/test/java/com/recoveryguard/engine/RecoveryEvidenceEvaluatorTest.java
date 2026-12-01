@@ -24,8 +24,6 @@ class RecoveryEvidenceEvaluatorTest {
     private static final Instant FIRST_AT = Instant.parse("2026-12-01T10:00:00Z");
     private static final Instant FINAL_AT = Instant.parse("2026-12-01T10:00:01Z");
 
-    private final RecoveryEvidenceEvaluator evaluator = new RecoveryEvidenceEvaluator();
-
     @Test
     void healthyFinalMetadataProducesRecoveryValidatedWithoutIntegrityClaim() {
         List<ClusterMetadataSnapshot> snapshots = snapshots(
