@@ -147,8 +147,13 @@ failure_run="observer-integration-rg00"
     --output-dir "$capture_dir/lab-runs" \
     --run-id "$failure_run" --topic "$failure_topic" \
     --bootstrap-servers localhost:29092 \
-    --description "Observer integration leader failure"
+    --description "Observer and independent record-integrity integration"
 )
+java -jar "$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar" produce \
+  --output-dir "$capture_dir/lab-runs" \
+  --run-id "$failure_run" \
+  --count 200 \
+  --payload-bytes 256
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
@@ -190,5 +195,40 @@ jq -e '
 ' "$capture_dir/failure.json" >/dev/null
 
 echo "Repeatability and controlled leader-failure observation checks passed."
+
+# Export independent record evidence from the Lab after the recovery capture.
+record_report="$capture_dir/record-verification.json"
+record_evidence="$capture_dir/record-integrity-evidence.json"
+java -jar "$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar" verify \
+  --output-dir "$capture_dir/lab-runs" \
+  --run-id "$failure_run" \
+  --report "$record_report" \
+  --evidence-bundle "$record_evidence" \
+  --timeout-ms 60000
+jq -e '
+  .status == "PASS"
+  and .confirmedWrites == 200
+  and .preservedWrites == 200
+  and .missingConfirmedWrites == 0
+' "$record_report" >/dev/null
+
+# Run a fresh metadata capture and provide the Lab bundle as an external source.
+mvn --batch-mode --no-transfer-progress -q \
+  -DskipTests exec:java \
+  -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
+  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence}"
+
+jq -e '
+  .schemaVersion == 2
+  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
+  and ([.validation.checkEvaluations[] | select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED" and .outcome == "PASS")] | length) == 1
+  and .recordsRead == false
+  and .consumerGroupJoined == false
+  and .offsetsCommitted == false
+  and .kafkaStateChanged == false
+' "$capture_dir/validated-report.json" >/dev/null
+
+echo "Independent record-integrity evidence was evaluated without product record reads."
 
 
