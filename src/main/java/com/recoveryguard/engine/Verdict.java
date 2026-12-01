@@ -1,9 +1,13 @@
 package com.recoveryguard.engine;
 
-/** Final RecoveryGuard verdicts. */
+/**
+ * Result for the Kafka recovery-validation scope.
+ *
+ * Data integrity has a separate result in {@link DataIntegrityVerdict}.
+ */
 public enum Verdict {
     RECOVERY_VALIDATED,
-    DATA_INTEGRITY_FAILURE,
+    RECOVERY_FAILURE,
     INCONCLUSIVE,
     VALIDATION_ERROR
 }
