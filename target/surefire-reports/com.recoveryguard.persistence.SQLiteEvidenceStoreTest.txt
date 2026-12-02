@@ -1,4 +1,0 @@
--------------------------------------------------------------------------------
-Test set: com.recoveryguard.persistence.SQLiteEvidenceStoreTest
--------------------------------------------------------------------------------
-Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.235 s -- in com.recoveryguard.persistence.SQLiteEvidenceStoreTest
