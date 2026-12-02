@@ -99,6 +99,8 @@ echo "Cluster, topic/partition, topic config, and full snapshot Lab checks passe
 # Exercise the complete product capture path against Lab. The database and report
 # stay in the runner's temporary directory; no Lab code or ground truth is imported.
 capture_dir="$(mktemp -d)"
+# The Lab CLI requires its output directory to exist before run creation.
+mkdir -p "$capture_dir/lab-runs"
 failure_topic=""
 cleanup_integration() {
   local exit_code=$?
