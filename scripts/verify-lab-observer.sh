@@ -31,7 +31,7 @@ done
 # Seed a deterministic fixture topic in Lab. This is test setup, not observer behavior.
 (
   cd "$lab_dir"
-  docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+  MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
     --bootstrap-server kafka-1:19092 \
     --create --if-not-exists \
     --topic recoveryguard-observer-check \
@@ -89,7 +89,7 @@ failure_topic=""
 cleanup_integration() {
   local exit_code=$?
   if [[ -n "$failure_topic" ]]; then
-    (cd "$lab_dir" && docker compose exec -T kafka-1 \
+    (cd "$lab_dir" && MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 \
       /opt/kafka/bin/kafka-topics.sh \
       --bootstrap-server kafka-1:19092 \
       --delete --topic "$failure_topic") >/dev/null 2>&1 || true
@@ -168,7 +168,7 @@ failure_run="observer-integration-$(date -u +%Y%m%dT%H%M%SZ)-$$-${RANDOM}"
 failure_topic="recoveryguard-observer-${failure_run}"
 (
   cd "$lab_dir"
-  docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+  MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
     --bootstrap-server kafka-1:19092 \
     --create \
     --topic "$failure_topic" --partitions 1 --replication-factor 3 \
