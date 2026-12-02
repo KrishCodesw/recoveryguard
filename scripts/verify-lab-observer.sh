@@ -202,10 +202,21 @@ java -jar "$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar" produce
   --run-id "$failure_run" \
   --count 200 \
   --payload-bytes 256
+# The failure capture polls metadata while rg-00 kills and restarts a broker.
+# On Windows Docker Desktop, the TCP SYN to a freshly-killed container does not
+# receive an immediate RST; it sits in SYN_SENT through several retransmits
+# (1s, 2s, 4s) before the kernel gives up. KafkaMetadataSnapshotCollector
+# creates a fresh Admin client per observation, so each call must re-bootstrap.
+# If the bootstrap picks the dead broker first, the SYN-retransmit delay eats
+# most of the default 10s timeout before the client falls back to a live
+# broker, and the subsequent describeTopics call can exceed the ceiling. The
+# 30s timeout gives the client enough headroom to absorb the retry delay on
+# Windows without changing behavior on Linux, where each call finishes in
+# well under a second.
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 60 --interval-ms 500 --database ${capture_dir}/failure.db --report ${capture_dir}/failure.json" \
+  "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 60 --interval-ms 500 --timeout-ms 30000 --database ${capture_dir}/failure.db --report ${capture_dir}/failure.json" \
   > "$capture_dir/failure-capture.log" 2>&1 &
 capture_pid=$!
 sleep 2
@@ -278,5 +289,3 @@ jq -e '
 ' "$capture_dir/validated-report.json" >/dev/null
 
 echo "Independent record-integrity evidence was evaluated without product record reads."
-
-
