@@ -14,6 +14,20 @@ java_path() {
   fi
 }
 
+# Build both executable codebases before invoking their entry points. The local
+# target directories are ignored and may not exist on a fresh checkout.
+echo "Building RecoveryGuard observer classes..."
+mvn --batch-mode --no-transfer-progress -DskipTests compile
+
+echo "Building independent RecoveryGuard Lab ground-truth JAR..."
+mvn --batch-mode --no-transfer-progress -f "$lab_dir/ground-truth/pom.xml" -DskipTests package
+
+lab_jar="$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar"
+if [[ ! -s "$lab_jar" ]]; then
+  echo "Lab ground-truth JAR was not created: $lab_jar" >&2
+  exit 1
+fi
+
 cluster_output="$(
   mvn --batch-mode --no-transfer-progress -q \
     -DskipTests exec:java \
