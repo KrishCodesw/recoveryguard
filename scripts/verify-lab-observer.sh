@@ -56,6 +56,12 @@ snapshot_output="$(
 printf '%s\n' "$snapshot_output"
 grep -Eq '^cluster.id=.+$' <<< "$snapshot_output"
 grep -Eq '^observed.at=.+$' <<< "$snapshot_output"
+
+# Clean up any leftover failure topic from previous runs that would inflate the partition count
+# (the failure topic is created later in the script but may persist after an interrupted run)
+MSYS_NO_PATHCONV=1 docker exec recoveryguard-lab-kafka-1-1 /opt/kafka/bin/kafka-topics.sh \
+  --bootstrap-server localhost:19092 \
+  --delete --topic recoveryguard-observer-recovery-check 2>/dev/null || true
 grep -Fxq 'broker.count=3' <<< "$snapshot_output"
 grep -Fxq 'partition.count=3' <<< "$snapshot_output"
 grep -Eq '^partition.topic=recoveryguard-observer-check id=[0-2] leader=[123] replicas=[123,]+ isr=[123,]+$' <<< "$snapshot_output"
