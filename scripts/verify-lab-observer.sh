@@ -2,6 +2,17 @@
 set -euo pipefail
 
 bootstrap_servers="${KAFKA_BOOTSTRAP_SERVERS:-localhost:29092}"
+lab_dir=".ci/recoveryguard-lab"
+
+# Convert MSYS paths only at native Windows Java boundaries. Maven runs in Linux
+# containers and must continue to receive POSIX paths.
+java_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -w "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
 
 cluster_output="$(
   mvn --batch-mode --no-transfer-progress -q \
@@ -18,12 +29,14 @@ for broker_id in 1 2 3; do
 done
 
 # Seed a deterministic fixture topic in Lab. This is test setup, not observer behavior.
-MSYS_NO_PATHCONV=1 docker exec recoveryguard-lab-kafka-1-1 \
-  /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:19092 \
-  --create --if-not-exists \
-  --topic recoveryguard-observer-check \
-  --partitions 3 --replication-factor 3
+(
+  cd "$lab_dir"
+  docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+    --bootstrap-server kafka-1:19092 \
+    --create --if-not-exists \
+    --topic recoveryguard-observer-check \
+    --partitions 3 --replication-factor 3
+)
 
 topic_output="$(
   mvn --batch-mode --no-transfer-progress -q \
@@ -57,21 +70,34 @@ printf '%s\n' "$snapshot_output"
 grep -Eq '^cluster.id=.+$' <<< "$snapshot_output"
 grep -Eq '^observed.at=.+$' <<< "$snapshot_output"
 
-# Clean up any leftover failure topic from previous runs that would inflate the partition count
-# (the failure topic is created later in the script but may persist after an interrupted run)
-MSYS_NO_PATHCONV=1 docker exec recoveryguard-lab-kafka-1-1 /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:19092 \
-  --delete --topic recoveryguard-observer-recovery-check 2>/dev/null || true
 grep -Fxq 'broker.count=3' <<< "$snapshot_output"
-grep -Fxq 'partition.count=3' <<< "$snapshot_output"
-grep -Eq '^partition.topic=recoveryguard-observer-check id=[0-2] leader=[123] replicas=[123,]+ isr=[123,]+$' <<< "$snapshot_output"
+snapshot_fixture_partition_count="$(grep -c '^partition.topic=recoveryguard-observer-check ' <<< "$snapshot_output" || true)"
+if [[ "$snapshot_fixture_partition_count" -ne 3 ]]; then
+  echo "Expected 3 partitions for recoveryguard-observer-check; found $snapshot_fixture_partition_count." >&2
+  exit 1
+fi
+for partition_id in 0 1 2; do
+  grep -Eq "^partition.topic=recoveryguard-observer-check id=${partition_id} leader=[123] replicas=[123,]+ isr=[123,]+$" <<< "$snapshot_output"
+done
 
 echo "Cluster, topic/partition, topic config, and full snapshot Lab checks passed."
 
 # Exercise the complete product capture path against Lab. The database and report
 # stay in the runner's temporary directory; no Lab code or ground truth is imported.
 capture_dir="$(mktemp -d)"
-trap 'rm -rf "$capture_dir"' EXIT
+failure_topic=""
+cleanup_integration() {
+  local exit_code=$?
+  if [[ -n "$failure_topic" ]]; then
+    (cd "$lab_dir" && docker compose exec -T kafka-1 \
+      /opt/kafka/bin/kafka-topics.sh \
+      --bootstrap-server kafka-1:19092 \
+      --delete --topic "$failure_topic") >/dev/null 2>&1 || true
+  fi
+  rm -rf "$capture_dir"
+  exit "$exit_code"
+}
+trap cleanup_integration EXIT
 capture_output="$(
   mvn --batch-mode --no-transfer-progress -q \
     -DskipTests exec:java \
@@ -137,26 +163,26 @@ cmp "$capture_dir/first-stable.json" "$capture_dir/second-stable.json"
 failure_bootstrap_servers="${KAFKA_FAILURE_BOOTSTRAP_SERVERS:-localhost:29092,localhost:39092,localhost:49092}"
 
 # Run a controlled leader failure while RecoveryGuard polls metadata.
-lab_dir=".ci/recoveryguard-lab"
-failure_topic="recoveryguard-observer-recovery-check"
-failure_run="observer-integration-rg00"
+ # Unique run and topic names isolate parallel runs and interrupted prior runs.
+failure_run="observer-integration-$(date -u +%Y%m%dT%H%M%SZ)-$$-${RANDOM}"
+failure_topic="recoveryguard-observer-${failure_run}"
 (
   cd "$lab_dir"
   docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
     --bootstrap-server kafka-1:19092 \
-    --create --if-not-exists \
+    --create \
     --topic "$failure_topic" --partitions 1 --replication-factor 3 \
     --config min.insync.replicas=2 \
     --config cleanup.policy=delete \
     --config retention.ms=86400000
   java -jar ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar create \
-    --output-dir "$capture_dir/lab-runs" \
+    --output-dir "$(java_path "$capture_dir/lab-runs")" \
     --run-id "$failure_run" --topic "$failure_topic" \
     --bootstrap-servers localhost:29092 \
     --description "Observer and independent record-integrity integration"
 )
 java -jar "$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar" produce \
-  --output-dir "$capture_dir/lab-runs" \
+  --output-dir "$(java_path "$capture_dir/lab-runs")" \
   --run-id "$failure_run" \
   --count 200 \
   --payload-bytes 256
@@ -206,10 +232,10 @@ echo "Repeatability and controlled leader-failure observation checks passed."
 record_report="$capture_dir/record-verification.json"
 record_evidence="$capture_dir/record-integrity-evidence.json"
 java -jar "$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar" verify \
-  --output-dir "$capture_dir/lab-runs" \
+  --output-dir "$(java_path "$capture_dir/lab-runs")" \
   --run-id "$failure_run" \
-  --report "$record_report" \
-  --evidence-bundle "$record_evidence" \
+  --report "$(java_path "$record_report")" \
+  --evidence-bundle "$(java_path "$record_evidence")" \
   --timeout-ms 60000
 jq -e '
   .status == "PASS"
