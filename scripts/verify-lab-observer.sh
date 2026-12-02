@@ -2,6 +2,7 @@
 set -euo pipefail
 
 bootstrap_servers="${KAFKA_BOOTSTRAP_SERVERS:-localhost:29092}"
+lab_dir=".ci/recoveryguard-lab"
 
 # Convert MSYS paths only at native Windows Java boundaries. Maven runs in Linux
 # containers and must continue to receive POSIX paths.
@@ -28,12 +29,14 @@ for broker_id in 1 2 3; do
 done
 
 # Seed a deterministic fixture topic in Lab. This is test setup, not observer behavior.
-MSYS_NO_PATHCONV=1 docker exec recoveryguard-lab-kafka-1-1 \
-  /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:19092 \
-  --create --if-not-exists \
-  --topic recoveryguard-observer-check \
-  --partitions 3 --replication-factor 3
+(
+  cd "$lab_dir"
+  docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+    --bootstrap-server kafka-1:19092 \
+    --create --if-not-exists \
+    --topic recoveryguard-observer-check \
+    --partitions 3 --replication-factor 3
+)
 
 topic_output="$(
   mvn --batch-mode --no-transfer-progress -q \
@@ -86,10 +89,10 @@ failure_topic=""
 cleanup_integration() {
   local exit_code=$?
   if [[ -n "$failure_topic" ]]; then
-    MSYS_NO_PATHCONV=1 docker exec recoveryguard-lab-kafka-1-1 \
+    (cd "$lab_dir" && docker compose exec -T kafka-1 \
       /opt/kafka/bin/kafka-topics.sh \
-      --bootstrap-server localhost:19092 \
-      --delete --topic "$failure_topic" >/dev/null 2>&1 || true
+      --bootstrap-server kafka-1:19092 \
+      --delete --topic "$failure_topic") >/dev/null 2>&1 || true
   fi
   rm -rf "$capture_dir"
   exit "$exit_code"
@@ -160,8 +163,7 @@ cmp "$capture_dir/first-stable.json" "$capture_dir/second-stable.json"
 failure_bootstrap_servers="${KAFKA_FAILURE_BOOTSTRAP_SERVERS:-localhost:29092,localhost:39092,localhost:49092}"
 
 # Run a controlled leader failure while RecoveryGuard polls metadata.
-lab_dir=".ci/recoveryguard-lab"
-# Unique run and topic names isolate parallel runs and interrupted prior runs.
+ # Unique run and topic names isolate parallel runs and interrupted prior runs.
 failure_run="observer-integration-$(date -u +%Y%m%dT%H%M%SZ)-$$-${RANDOM}"
 failure_topic="recoveryguard-observer-${failure_run}"
 (
