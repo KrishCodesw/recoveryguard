@@ -1,3 +1,9 @@
 
 # Local RecoveryGuard Lab checkout
 .ci/recoveryguard-lab/
+
+# Maven build output (root and nested Lab projects)
+**/target/
+
+# Local integration traces and debug output
+integration-*.log
