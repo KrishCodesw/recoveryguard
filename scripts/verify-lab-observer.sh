@@ -162,7 +162,7 @@ failure_bootstrap_servers="${KAFKA_FAILURE_BOOTSTRAP_SERVERS:-localhost:29092,lo
 # Run a controlled leader failure while RecoveryGuard polls metadata.
 lab_dir=".ci/recoveryguard-lab"
 # Unique run and topic names isolate parallel runs and interrupted prior runs.
-failure_run="observer-integration-$(date -u +%Y%m%dT%H%M%SZ)-$-${RANDOM}"
+failure_run="observer-integration-$(date -u +%Y%m%dT%H%M%SZ)-$$-${RANDOM}"
 failure_topic="recoveryguard-observer-${failure_run}"
 (
   cd "$lab_dir"
