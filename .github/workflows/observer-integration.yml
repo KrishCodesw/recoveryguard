@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - test/rg06-unknown-outcome-verdicts
   workflow_dispatch:
 
 permissions:
@@ -29,7 +30,7 @@ jobs:
           repository: KrishCodesw/recoveryguard-lab
           # Pin the Lab revision that includes the record-evidence export,
           # Windows-native output path support, and Windows directory-fsync handling.
-          ref: 76a0801b5a44230cd2029df26fe05618de5e7530
+          ref: 914085f78017d5ec4481f84fbf1b2ec107367f0f
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
