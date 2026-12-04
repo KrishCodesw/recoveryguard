@@ -8,6 +8,7 @@ import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
 import org.apache.kafka.clients.admin.ListTopicsOptions;
 import org.apache.kafka.clients.admin.TopicDescription;
+import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartitionInfo;
 
@@ -59,22 +60,37 @@ public final class KafkaMetadataSnapshotCollector {
         Admin admin = Admin.create(properties);
         try {
             DescribeClusterResult cluster = admin.describeCluster();
-            String clusterId = cluster.clusterId().get(timeoutMs, TimeUnit.MILLISECONDS);
-            Collection<Node> nodes = cluster.nodes().get(timeoutMs, TimeUnit.MILLISECONDS);
+            String clusterId = await("describeCluster.clusterId", cluster.clusterId(), timeoutMs);
+            Collection<Node> nodes = await("describeCluster.nodes", cluster.nodes(), timeoutMs);
 
-            List<String> topicNames = admin.listTopics(new ListTopicsOptions().listInternal(true))
-                    .names().get(timeoutMs, TimeUnit.MILLISECONDS).stream()
-                    .sorted()
-                    .toList();
+            List<String> topicNames = await(
+                    "listTopics.names",
+                    admin.listTopics(new ListTopicsOptions().listInternal(true)).names(),
+                    timeoutMs).stream().sorted().toList();
 
             Map<String, TopicDescription> descriptions = topicNames.isEmpty()
                     ? Map.of()
-                    : admin.describeTopics(topicNames).allTopicNames()
-                            .get(timeoutMs, TimeUnit.MILLISECONDS);
+                    : await(
+                            "describeTopics.allTopicNames",
+                            admin.describeTopics(topicNames).allTopicNames(),
+                            timeoutMs);
 
             return toSnapshot(clusterId, Instant.now(), nodes, descriptions);
         } finally {
             admin.close(ADMIN_CLOSE_TIMEOUT);
+        }
+    }
+
+    private static <T> T await(String operation, KafkaFuture<T> future, int timeoutMs)
+            throws ExecutionException, InterruptedException, TimeoutException {
+        try {
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException exception) {
+            TimeoutException diagnostic = new TimeoutException(
+                    "Kafka Admin operation '" + operation
+                            + "' did not complete within " + timeoutMs + " ms");
+            diagnostic.initCause(exception);
+            throw diagnostic;
         }
     }
 
