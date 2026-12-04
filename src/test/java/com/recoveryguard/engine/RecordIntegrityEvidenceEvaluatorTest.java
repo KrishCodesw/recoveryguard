@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RecordIntegrityEvidenceEvaluatorTest {
 
@@ -90,6 +91,50 @@ class RecordIntegrityEvidenceEvaluatorTest {
     }
 
     @Test
+    void unknownProducerOutcomeFoundInReadbackRemainsInconclusive() {
+        String unknownId = "record-unknown";
+        RecordIntegrityEvidence evidence = evidence(true, true,
+                List.of(unknown(unknownId)),
+                List.of(observed(unknownId, HASH, 0, 12L)));
+
+        CheckResult check = evaluateCheck(evidence, CLUSTER_ID);
+
+        assertEquals(Outcome.INCONCLUSIVE, check.outcome());
+        assertTrue(check.evidenceRefs().contains("record:" + unknownId));
+        assertTrue(check.limitations().stream()
+                .anyMatch(value -> value.contains("Unknown producer outcomes")));
+        assertEquals(DataIntegrityVerdict.INCONCLUSIVE,
+                verdictFor(evidence, CLUSTER_ID));
+    }
+
+    @Test
+    void preservedAcknowledgementsDoNotHideAnotherUnknownOutcome() {
+        String unknownId = "record-unknown";
+        DataIntegrityVerdict verdict = evaluate(
+                evidence(true, true,
+                        List.of(
+                                ack(RECORD_ID, HASH, 0, 11L),
+                                unknown(unknownId)),
+                        List.of(observed(RECORD_ID, HASH, 0, 11L))),
+                CLUSTER_ID);
+
+        assertEquals(DataIntegrityVerdict.INCONCLUSIVE, verdict);
+    }
+
+    @Test
+    void confirmedMissingWriteStillProvesFailureWhenAnotherOutcomeIsUnknown() {
+        DataIntegrityVerdict verdict = evaluate(
+                evidence(true, true,
+                        List.of(
+                                ack(RECORD_ID, HASH, 0, 11L),
+                                unknown("record-unknown")),
+                        List.of()),
+                CLUSTER_ID);
+
+        assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_FAILURE, verdict);
+    }
+
+    @Test
     void unacknowledgedRecordFoundInReadbackRemainsInconclusive() {
         RecordIntegrityEvidence evidence = evidence(true, true,
                 List.of(new ProducerRecordOutcome(
@@ -151,9 +196,12 @@ class RecordIntegrityEvidenceEvaluatorTest {
     }
 
     private DataIntegrityVerdict evaluate(RecordIntegrityEvidence evidence, String expectedClusterId) {
-        CheckResult check = evaluator.evaluate(
-                expectedClusterId,
-                new LoadedRecordIntegrityEvidence(evidence, BUNDLE_HASH));
+        return verdictFor(evidence, expectedClusterId);
+    }
+
+    private DataIntegrityVerdict verdictFor(
+            RecordIntegrityEvidence evidence, String expectedClusterId) {
+        CheckResult check = evaluateCheck(evidence, expectedClusterId);
         return VerdictEngine.decide(List.of(
                 new CheckResult(
                         "metadata-recovery",
@@ -163,6 +211,12 @@ class RecordIntegrityEvidenceEvaluatorTest {
                         List.of("snapshot:final"),
                         List.of()),
                 check)).dataIntegrityVerdict();
+    }
+
+    private CheckResult evaluateCheck(RecordIntegrityEvidence evidence, String expectedClusterId) {
+        return evaluator.evaluate(
+                expectedClusterId,
+                new LoadedRecordIntegrityEvidence(evidence, BUNDLE_HASH));
     }
 
     private static RecordIntegrityEvidence evidence(
