@@ -25,7 +25,7 @@ public final class RecordIntegrityEvidenceEvaluator {
     private static final String LOCATION_LIMITATION =
             "The acknowledged topic, partition, and offset are compared with the independent readback.";
     private static final String UNKNOWN_LIMITATION =
-            "Unknown or non-acknowledged producer outcomes cannot prove acknowledged-write loss or preservation.";
+            "Unknown producer outcomes and observed records with non-acknowledged outcomes cannot prove acknowledged-write loss or preservation.";
 
     public CheckResult evaluate(
             String expectedClusterId,
