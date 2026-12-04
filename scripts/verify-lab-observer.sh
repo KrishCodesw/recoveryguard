@@ -300,7 +300,7 @@ echo "Independent record-integrity evidence was evaluated without product record
 # RG-06: Kafka stores a record, but the producer does not receive its acknowledgement.
 # The Lab uses a separate FAULT listener and Toxiproxy. Product capture continues to
 # use the normal listener and receives only the exported independent evidence bundle.
-rg06_run="observer-integration-rg06-$(date -u +%Y%m%dT%H%M%SZ)-$-${RANDOM}"
+rg06_run="observer-integration-rg06-$(date -u +%Y%m%dT%H%M%SZ)-${BASHPID}-${RANDOM}"
 rg06_topic="recoveryguard-observer-${rg06_run}"
 rg06_output="$capture_dir/rg06"
 mkdir -p "$rg06_output"
