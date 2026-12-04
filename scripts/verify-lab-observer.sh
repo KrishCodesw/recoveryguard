@@ -103,6 +103,7 @@ capture_dir="$(mktemp -d)"
 mkdir -p "$capture_dir/lab-runs"
 failure_topic=""
 rg06_topic=""
+rg01_topic=""
 cleanup_integration() {
   local exit_code=$?
   if [[ -n "$failure_topic" ]]; then
@@ -116,6 +117,12 @@ cleanup_integration() {
       /opt/kafka/bin/kafka-topics.sh \
       --bootstrap-server kafka-1:19092 \
       --delete --topic "$rg06_topic") >/dev/null 2>&1 || true
+  fi
+  if [[ -n "$rg01_topic" ]]; then
+    (cd "$lab_dir" && MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 \
+      /opt/kafka/bin/kafka-topics.sh \
+      --bootstrap-server kafka-1:19092 \
+      --delete --topic "$rg01_topic") >/dev/null 2>&1 || true
   fi
   rm -rf "$capture_dir"
   exit "$exit_code"
@@ -340,4 +347,94 @@ jq -e '
 ' "$capture_dir/rg06-report.json" >/dev/null
 
 echo "RG-06 Product check passed: recovery validated; data integrity remains inconclusive for the unknown acknowledgement."
+
+ 
+# RG-01: observe a follower outage and recovery while the Lab keeps producing.
+# The product uses Admin API snapshots only. The Lab owns writes, fault injection,
+# and the independent record-integrity evidence.
+rg01_run="observer-integration-rg01-$(date -u +%Y%m%dT%H%M%SZ)-${BASHPID}-${RANDOM}"
+rg01_topic="recoveryguard-observer-${rg01_run}"
+rg01_output="$capture_dir/rg01-lab"
+mkdir -p "$rg01_output"
+
+(
+  cd "$lab_dir"
+  MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+    --bootstrap-server kafka-1:19092 \
+    --create --topic "$rg01_topic" --partitions 1 --replication-factor 3 \
+    --config min.insync.replicas=2 \
+    --config cleanup.policy=delete \
+    --config retention.ms=3600000
+  java -jar ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar create \
+    --output-dir "$(java_path "$rg01_output")" \
+    --run-id "$rg01_run" --topic "$rg01_topic" \
+    --bootstrap-servers localhost:29092 \
+    --description "RG-01 product observation during sustained-load follower recovery"
+)
+
+mvn --batch-mode --no-transfer-progress -q \
+  -DskipTests exec:java \
+  -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
+  "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 140 --interval-ms 500 --timeout-ms 30000 --database ${capture_dir}/rg01.db --report ${capture_dir}/rg01-report.json" \
+  > "$capture_dir/rg01-capture.log" 2>&1 &
+rg01_capture_pid=$!
+sleep 2
+
+rg01_lab_status=0
+(
+  cd "$lab_dir"
+  RG01_RECORD_COUNT=10000 RG01_INTERVAL_MS=5 RG01_FAULT_HOLD_SECONDS=10 \
+    bash scripts/rg-01-sustained-load.sh "$rg01_run" "$rg01_topic" "$rg01_output"
+) || rg01_lab_status=$?
+
+rg01_capture_status=0
+wait "$rg01_capture_pid" || rg01_capture_status=$?
+if [[ "$rg01_lab_status" -ne 0 || "$rg01_capture_status" -ne 0 ]]; then
+  echo "RG-01 Lab status: $rg01_lab_status" >&2
+  echo "RG-01 Product capture status: $rg01_capture_status" >&2
+  cat "$capture_dir/rg01-capture.log" >&2
+  exit 1
+fi
+
+jq -e '
+  .schemaVersion == 2
+  and .status == "COMPLETED"
+  and .evidenceIntegrity == "VERIFIED"
+  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.dataIntegrityVerdict == "NOT_ASSESSED"
+  and (.detectedSignalCounts.BROKER_UNAVAILABLE // 0) >= 1
+  and (.detectedSignalCounts.BROKER_AVAILABLE // 0) >= 1
+  and (.detectedSignalCounts.ISR_CHANGED // 0) >= 1
+  and .recordsRead == false
+  and .consumerGroupJoined == false
+  and .offsetsCommitted == false
+  and .kafkaStateChanged == false
+' "$capture_dir/rg01-report.json" >/dev/null
+
+rg01_evidence="$rg01_output/reports/$rg01_run-evidence.json"
+test -s "$rg01_evidence"
+
+# Evaluate the independent Lab record evidence in a separate bounded capture.
+mvn --batch-mode --no-transfer-progress -q \
+  -DskipTests exec:java \
+  -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
+  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence}"
+
+jq -e '
+  .schemaVersion == 2
+  and .status == "COMPLETED"
+  and .evidenceIntegrity == "VERIFIED"
+  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
+  and ([.validation.checkEvaluations[] |
+       select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED"
+              and .outcome == "PASS")] | length) == 1
+  and .recordsRead == false
+  and .consumerGroupJoined == false
+  and .offsetsCommitted == false
+  and .kafkaStateChanged == false
+' "$capture_dir/rg01-validated-report.json" >/dev/null
+
+echo "RG-01 Product check passed: follower outage observed, ISR restored, and independent record evidence validated."
+
 
