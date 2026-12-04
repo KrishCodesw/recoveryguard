@@ -1,70 +1,114 @@
 # Verdict Engine Decision Table
 
 **Component:** `VerdictEngine`  
-**Status:** Implemented prototype; decision contract is not fully approved
+**Status:** Implemented internal decision model; public report/API contract is not final
 
 ## 1. Purpose
 
-The VerdictEngine is a pure Java decision function. It evaluates an immutable list of `CheckResult` values and returns a verdict when the applicable rules are defined.
+The VerdictEngine is a pure Java decision function. It evaluates immutable `CheckResult` values and returns separate recovery and data-integrity verdicts.
 
-It does not connect to Kafka, read evidence, access storage, inspect the clock, log, or use network services. Check execution and evidence validation are upstream responsibilities.
+It does not connect to Kafka, read evidence, access storage, inspect the clock, log, or use network services. Evidence collection and check evaluation remain upstream responsibilities.
 
-## 2. Verdict values in code
+## 2. Verdict scopes
 
-| Value | Current meaning |
-|---|---|
-| `RECOVERY_VALIDATED` | All required checks passed and the current required integrity-proof gate was met |
-| `DATA_INTEGRITY_FAILURE` | At least one check proves an integrity violation |
-| `INCONCLUSIVE` | A required check is inconclusive or was not run, with no proven violation or required error |
-| `VALIDATION_ERROR` | A required check returned an error, with no proven violation or required incomplete check |
+Recovery and data integrity are separate scopes.
 
-These are internal enum values. They are not yet a published external API or report schema.
+| Scope | Verdict values | Meaning |
+|---|---|---|
+| Recovery | `RECOVERY_VALIDATED`, `RECOVERY_FAILURE`, `INCONCLUSIVE`, `VALIDATION_ERROR` | Whether the required metadata/recovery proof checks pass for the declared recovery scope |
+| Data integrity | `NOT_ASSESSED`, `DATA_INTEGRITY_VALIDATED`, `DATA_INTEGRITY_FAILURE`, `INCONCLUSIVE`, `VALIDATION_ERROR` | Whether independent record-level evidence proves the declared record-integrity conditions |
+
+`RECOVERY_VALIDATED` does not mean that acknowledged records were preserved. Data integrity remains `NOT_ASSESSED` when no required integrity check is supplied.
 
 ## 3. Input model
 
-A decision uses a list of `CheckResult` values:
+A decision uses a list of immutable `CheckResult` values:
 
 - `checkId` identifies the check.
-- `Kind` is `INTEGRITY_PROOF`, `EVIDENCE_GATE`, or `ADVISORY`.
-- `required` indicates whether the check is required for a positive result.
-- `Outcome` records the check execution result.
-- A proven integrity violation requires at least one evidence reference.
-- Limitations are carried into the result.
+- `Kind` is `RECOVERY_PROOF`, `EVIDENCE_GATE`, `INTEGRITY_PROOF`, or `ADVISORY`.
+- `required` indicates whether the check is required in its scope.
+- `Outcome` records the check result.
+- A proven violation requires at least one evidence reference.
+- Limitations are retained in the final result.
 
-Input constraints include non-null values, unique non-blank check IDs, optional-only advisory checks, `WARN` only for optional advisory checks, and `VIOLATION_PROVEN` only for an integrity-proof check with evidence.
+Check IDs must be unique. Advisory checks must be optional. `WARN` is only valid for optional advisory checks. `VIOLATION_PROVEN` is only valid for a proof check and requires evidence.
 
-## 4. Implemented decision behaviour
+## 4. Recovery decision behaviour
 
-| Condition | Current behaviour |
+Only required `RECOVERY_PROOF` and `EVIDENCE_GATE` checks affect the recovery verdict.
+
+| Condition | Recovery verdict |
 |---|---|
-| Any check proves an integrity violation | Return `DATA_INTEGRITY_FAILURE`, including an optional integrity check |
-| No proven violation; a required check has `ERROR`; no required incomplete check | Return `VALIDATION_ERROR` |
-| No proven violation or required error; a required check is `INCONCLUSIVE` or `NOT_RUN` | Return `INCONCLUSIVE` |
-| All required checks pass and at least one required integrity-proof check exists | Return `RECOVERY_VALIDATED` |
-| Optional advisory check returns `WARN`, `ERROR`, `INCONCLUSIVE`, or `NOT_RUN` | Does not block a positive verdict by itself |
+| Any `RECOVERY_PROOF` check has `VIOLATION_PROVEN` | `RECOVERY_FAILURE` |
+| No proven recovery failure; a required recovery check has `ERROR` | `VALIDATION_ERROR` |
+| No proven failure or required error; a required recovery check is `INCONCLUSIVE` or `NOT_RUN` | `INCONCLUSIVE` |
+| No required recovery proof check is supplied | `INCONCLUSIVE` |
+| All required recovery checks pass and at least one required recovery proof check exists | `RECOVERY_VALIDATED` |
 
-A proven violation is evaluated before other outcomes. A later check error cannot hide a proven violation.
+A proven recovery failure takes precedence over a later execution error. An evidence gate alone cannot prove that Kafka recovered correctly.
 
-## 5. OPEN decisions
+## 5. Data-integrity decision behaviour
 
-The engine fails fast when an unresolved rule affects the result. These exceptions are development guards, not product verdicts.
+Only required `INTEGRITY_PROOF` checks affect the data-integrity verdict, except that a proven integrity violation is never ignored.
 
-| ID | Unresolved question | Current behaviour |
+| Condition | Data-integrity verdict |
+|---|---|
+| Any `INTEGRITY_PROOF` check has `VIOLATION_PROVEN` | `DATA_INTEGRITY_FAILURE` |
+| No required integrity-proof check is supplied | `NOT_ASSESSED` |
+| No proven violation; a required integrity check has `ERROR` | `VALIDATION_ERROR` |
+| No proven violation or required error; a required integrity check is `INCONCLUSIVE` or `NOT_RUN` | `INCONCLUSIVE` |
+| All required integrity checks pass | `DATA_INTEGRITY_VALIDATED` |
+
+A proven integrity violation takes precedence over execution errors and incomplete checks. Unknown producer outcomes remain inconclusive. A missing record with an `UNKNOWN` producer outcome is not proof of acknowledged-write loss. A missing record with a complete, matching `ACKNOWLEDGED` producer outcome is a proven integrity violation.
+
+## 6. Optional checks
+
+An optional advisory check that returns `WARN`, `ERROR`, `INCONCLUSIVE`, or `NOT_RUN` does not block a positive verdict by itself.
+
+A proven violation from any proof check is not ignored only because that check is optional. A proven violation is a positive claim of a violated invariant and takes precedence.
+
+## 7. Result contents
+
+The current `VerdictResult` contains:
+
+- recovery verdict;
+- data-integrity verdict;
+- required recovery and integrity check counts;
+- proven recovery-failure check IDs;
+- proven integrity-violation check IDs;
+- error check IDs;
+- inconclusive and not-run check IDs;
+- limitations; and
+- sorted check evaluations with exact evidence references.
+
+This remains an internal Java/report model. It is not a stable external API contract.
+
+## 8. RG-06 evidence semantics
+
+RG-06 tests producer acknowledgement uncertainty. The required Product behaviour is:
+
+| Producer outcome | Readback | Required result |
 |---|---|---|
-| `OPEN-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE` | If required checks contain both `ERROR` and `INCONCLUSIVE` or `NOT_RUN`, which result takes precedence when no violation is proven? | Throw `OpenDecisionException` |
-| `OPEN-02_EMPTY_CHECK_LIST` | What result applies when the engine receives no checks? | Throw `OpenDecisionException` |
-| `OPEN-03_REQUIRED_INTEGRITY_PROOF_GATE` | Must a positive verdict require at least one required `INTEGRITY_PROOF` check? | Throw `OpenDecisionException` when all required checks pass without a required integrity-proof check |
+| `ACKNOWLEDGED` | Present once, matching payload and location | Check can pass |
+| `ACKNOWLEDGED` | Missing, mismatched, or at a different location | `DATA_INTEGRITY_FAILURE` |
+| `UNKNOWN` | Present | `INCONCLUSIVE`; existence is known but producer acknowledgement is not |
+| `UNKNOWN` | Missing | `INCONCLUSIVE`; do not claim acknowledged-write loss |
+| `NOT_ACKNOWLEDGED` | Missing | Does not count as an acknowledged write |
+| `NOT_ACKNOWLEDGED` | Present | `INCONCLUSIVE`; the observed write conflicts with the producer outcome |
 
-Do not build downstream behaviour that assumes an answer to an OPEN decision. Each decision requires review, an approved contract update, and tests.
+A complete readback must cover the declared topic and run. Unknown outcomes must remain visible in evidence references and limitations. They must not be converted into acknowledgements or rejections.
 
-## 6. Result contents
+## 9. Tests and change control
 
-The current `VerdictResult` contains the verdict, required-check counts, proven-violation check IDs, error check IDs, inconclusive or not-run check IDs, and limitations.
+Tests must cover:
 
-This is an internal Java model. It is not a stable external schema.
+- decision precedence;
+- separate recovery and data-integrity scopes;
+- violation dominance;
+- input-order invariance;
+- optional advisory non-interference;
+- unknown producer outcomes both present and missing in readback;
+- mixed confirmed and unknown outcomes; and
+- evidence traceability.
 
-## 7. Tests and change control
-
-Tests cover decision-table cases, violation dominance, input-order invariance, optional advisory non-interference, and OPEN-rule guards.
-
-Verdict values, check semantics, rule precedence, and evidence requirements are controlled product contracts. Changes require a reviewed pull request and explicit project-owner approval.
+Verdict values, check semantics, evidence requirements, and rule precedence are controlled contracts. Changes require a reviewed pull request and explicit project-owner approval. Keep this document, `docs/validation-contract.md`, code, and tests aligned.

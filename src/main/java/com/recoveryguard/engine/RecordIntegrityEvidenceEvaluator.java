@@ -25,7 +25,7 @@ public final class RecordIntegrityEvidenceEvaluator {
     private static final String LOCATION_LIMITATION =
             "The acknowledged topic, partition, and offset are compared with the independent readback.";
     private static final String UNKNOWN_LIMITATION =
-            "Unknown producer outcomes cannot prove acknowledged-write loss or preservation.";
+            "Unknown producer outcomes and observed records with non-acknowledged outcomes cannot prove acknowledged-write loss or preservation.";
 
     public CheckResult evaluate(
             String expectedClusterId,
@@ -167,8 +167,17 @@ public final class RecordIntegrityEvidenceEvaluator {
         }
 
         if (acknowledgedCount == 0) {
-            return result(Outcome.INCONCLUSIVE, sourceRefs,
-                    append(limitations, "The producer evidence contains no confirmed acknowledgements."));
+            List<String> noAcknowledgementLimitations =
+                    append(limitations, "The producer evidence contains no confirmed acknowledgements.");
+            Set<String> unresolved = new TreeSet<>(unresolvedIds);
+            unresolved.addAll(untrackedIds);
+            if (!unresolved.isEmpty()) {
+                noAcknowledgementLimitations =
+                        append(noAcknowledgementLimitations, UNKNOWN_LIMITATION);
+            }
+            return result(Outcome.INCONCLUSIVE,
+                    recordRefs(sourceRefs, unresolved),
+                    noAcknowledgementLimitations);
         }
 
         if (!unresolvedIds.isEmpty() || !untrackedIds.isEmpty()) {
