@@ -1,8 +1,8 @@
 # Validation Contract
 
 **Component:** Stage 4 Validation Engine  
-**Status:** Approved design decisions; implementation pending  
-**Implementation baseline:** Stage 4 PR #10, merged to `main`
+**Status:** Internal validation implementation is merged; public API and production profile remain under review  
+**Implementation baseline:** Product PR #13 and Lab PR #6, merged to `main`
 
 ## 1. Purpose
 
@@ -73,7 +73,7 @@ Each check returns one immutable `CheckResult`.
 | Field | Contract |
 |---|---|
 | `checkId` | Stable, unique identifier for the rule |
-| `kind` | `EVIDENCE_GATE`, `INTEGRITY_PROOF`, or `ADVISORY` |
+| `kind` | `EVIDENCE_GATE`, `RECOVERY_PROOF`, `INTEGRITY_PROOF`, or `ADVISORY` |
 | `required` | Whether the check is required by the approved validation profile |
 | `outcome` | Result defined by the check contract |
 | `evidenceRefs` | Stable references to the exact evidence used |
@@ -102,18 +102,18 @@ The approved verdict model includes a separate `RECOVERY_FAILURE` verdict. The e
 
 ## 5. Candidate check catalogue
 
-The following checks are candidates for the first metadata validation profile. Their identifiers and exact required/optional status remain subject to review.
+The following check IDs are implemented in the current internal validation profile. These IDs and their semantics are controlled contracts. They are not yet a stable public API.
 
 | Candidate ID | Kind | Proposed condition | Evidence required | Failure interpretation |
 |---|---|---|---|---|
 | `EVIDENCE_CAPTURE_COMPLETED` | `EVIDENCE_GATE` | Investigation completed; expected observations and timeline were persisted; stored hashes verified | Investigation status, observation records, timeline records, hash result | Inconclusive if evidence is incomplete; error if validation cannot execute |
 | `EVIDENCE_CLUSTER_IDENTITY_STABLE` | `EVIDENCE_GATE` | All observations and timeline entries identify the same Kafka cluster | Cluster IDs from all snapshots and timeline | Inconclusive if identity cannot be established; conflicting identity must be reported |
 | `EVIDENCE_OBSERVATION_COVERAGE` | `EVIDENCE_GATE` | Captured observation indexes are complete for the requested capture | Requested count, persisted indexes, timeline-to-observation references | Inconclusive when expected observations are missing |
-| `METADATA_FINAL_LEADER_PRESENT` | `EVIDENCE_GATE` | Every in-scope partition has a leader in the final observation | Final partition snapshot | Inconclusive when a leader is absent or the snapshot is incomplete |
-| `METADATA_FINAL_LEADER_IN_ISR` | `EVIDENCE_GATE` | Each observed final leader belongs to that partition's final ISR | Final leader and ISR sets | Inconclusive when metadata is inconsistent or insufficient |
+| `METADATA_FINAL_LEADER_PRESENT` | `RECOVERY_PROOF` | Every in-scope partition has a leader in the final observation | Final partition snapshot | Inconclusive when a leader is absent or the snapshot is incomplete |
+| `METADATA_FINAL_LEADER_IN_ISR` | `RECOVERY_PROOF` | Each observed final leader belongs to that partition's final ISR | Final leader and ISR sets | Inconclusive when metadata is inconsistent or insufficient |
 | `RECORD_ACKNOWLEDGEMENTS_PRESERVED` | `INTEGRITY_PROOF` | Every acknowledged write in the declared test or application scope is present and correct | Independent expected-write ledger and independently observed records | Proven violation only when the evidence proves the declared invariant was violated |
 
-The record-level candidate is not implemented by the Observer. It is shown to define the evidence required for that claim, not to imply that RecoveryGuard currently has a customer integration.
+The record-level evaluator is implemented for supplied external evidence bundles. It is not implemented inside the Observer: the Observer does not read Kafka records. Customer evidence integrations still require a separate approved contract.
 
 ## 6. Verdict contract and approved decisions
 
@@ -144,11 +144,11 @@ The exact result schema for carrying both scopes will be defined before the exte
 
 | ID | Decision | Approved resolution |
 |---|---|---|
-| `OPEN-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE` | Required checks include both `ERROR` and `INCONCLUSIVE` or `NOT_RUN` | Preserve every check result. Return `VALIDATION_ERROR` as the overall verdict when a required check has `ERROR`; retain all inconclusive and not-run results as visible check-level findings. If there is no required error but at least one required check is inconclusive or not run, return `INCONCLUSIVE`. |
-| `OPEN-02_EMPTY_CHECK_LIST` | The engine receives no checks | Return `INCONCLUSIVE`. An empty check list must never produce a positive verdict. |
-| `OPEN-03_REQUIRED_INTEGRITY_PROOF_GATE` | Whether a positive recovery verdict requires an integrity-proof check | Use separate metadata recovery and data integrity scopes. Metadata recovery may be validated without claiming data integrity. Data integrity must remain unassessed unless independent record-level evidence is evaluated. |
+| `DEC-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE` | Required checks include both `ERROR` and `INCONCLUSIVE` or `NOT_RUN` | Preserve every check result. Return `VALIDATION_ERROR` as the overall verdict when a required check has `ERROR`; retain all inconclusive and not-run results as visible check-level findings. If there is no required error but at least one required check is inconclusive or not run, return `INCONCLUSIVE`. |
+| `DEC-02_EMPTY_CHECK_LIST` | The engine receives no checks | Return `INCONCLUSIVE`. An empty check list must never produce a positive verdict. |
+| `DEC-03_SEPARATE_VALIDATION_SCOPES` | Whether a positive recovery verdict requires an integrity-proof check | Use separate metadata recovery and data integrity scopes. Metadata recovery may be validated without claiming data integrity. Data integrity must remain unassessed unless independent record-level evidence is evaluated. |
 
-These three decisions are resolved by project-owner approval. Remove their runtime open-decision guards only as part of a reviewed implementation change that updates the decision table and tests.
+These decisions are implemented in the current `VerdictEngine`. The engine has no runtime `OpenDecisionException` guards for them. The tests and decision table must remain aligned with this behaviour.
 
 No downstream component may interpret `RECOVERY_VALIDATED` as proof of record integrity.
 
@@ -185,11 +185,12 @@ A reviewed pull request must update this contract, the decision table, tests, an
 | Capability | Status |
 |---|---|
 | Immutable check input model | Implemented |
-| Pure verdict decision function | Implemented prototype |
-| OPEN decision guards | Implemented prototype; removal requires the approved decision implementation |
-| Check-level evidence and limitation traceability | Implemented |
-| Evidence-backed metadata check evaluators | Not implemented |
-| Independent record-integrity check integration | Not implemented |
-| Approved external verdict/report schema | Not approved |
-| Separate metadata recovery and data integrity scopes | Approved design; result schema pending |
-| `RECOVERY_FAILURE` verdict | Approved; evidence mapping and implementation pending |
+| Pure verdict decision function | Implemented |
+| Separate recovery and data-integrity verdict scopes | Implemented |
+| Check-level evidence references and limitations | Implemented |
+| Metadata evidence evaluators | Implemented |
+| External record-integrity evidence loader and evaluator | Implemented |
+| `RECOVERY_FAILURE` verdict selection from a proven recovery check | Implemented |
+| Public API and production validation profile | Not finalized |
+
+A metadata recovery verdict does not prove record integrity. The record-integrity evaluator accepts a separate evidence bundle. It returns an inconclusive check when producer outcomes are unknown or readback coverage is incomplete.
