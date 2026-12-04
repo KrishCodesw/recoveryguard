@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - test/rg06-unknown-outcome-verdicts
   workflow_dispatch:
 
 permissions:
