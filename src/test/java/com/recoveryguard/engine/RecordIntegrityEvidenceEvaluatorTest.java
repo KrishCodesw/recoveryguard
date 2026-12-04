@@ -81,13 +81,19 @@ class RecordIntegrityEvidenceEvaluatorTest {
 
     @Test
     void unknownProducerOutcomeCannotProveAcknowledgedWriteLoss() {
-        DataIntegrityVerdict verdict = evaluate(
-                evidence(true, true,
-                        List.of(unknown("record-unknown")),
-                        List.of()),
-                CLUSTER_ID);
+        String unknownId = "record-unknown";
+        RecordIntegrityEvidence evidence = evidence(true, true,
+                List.of(unknown(unknownId)),
+                List.of());
 
-        assertEquals(DataIntegrityVerdict.INCONCLUSIVE, verdict);
+        CheckResult check = evaluateCheck(evidence, CLUSTER_ID);
+
+        assertEquals(Outcome.INCONCLUSIVE, check.outcome());
+        assertTrue(check.evidenceRefs().contains("record:" + unknownId));
+        assertTrue(check.limitations().stream()
+                .anyMatch(value -> value.contains("Unknown producer outcomes")));
+        assertEquals(DataIntegrityVerdict.INCONCLUSIVE,
+                verdictFor(evidence, CLUSTER_ID));
     }
 
     @Test
