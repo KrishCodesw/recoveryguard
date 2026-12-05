@@ -279,41 +279,48 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 ## 14. Current audit baseline — 2026-12-05
 
-This section records the state found during the repository audit. It is not a claim that the items are complete.
+This section records evidence found on the current `main` branches. It is not a claim that the project is complete.
 
 ### Product repository
 
 - [x] Product and Lab are separate repositories.
-- [x] Product uses Kafka Admin API metadata collection.
+- [x] Product uses Kafka Admin APIs for broker, topic, partition, leader, replica, and ISR metadata.
 - [x] Product has bounded capture, timeline reconstruction, SQLite persistence, stored-evidence hash checks, and a deterministic internal VerdictEngine.
 - [x] Product documentation states the metadata and record-integrity limits.
-- [x] Product has a Kafka 4.4.0 combined broker/controller CI profile.
+- [x] Product has a Kafka 4.4.0 combined broker/controller integration profile.
+- [x] Product Maven CI passed on commit `8e1c41e0` in run [47520078819](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078819).
+- [ ] Product Observer integration is not yet green on the current `main` commit. Run [47520078793](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078793) was queued at the time of this audit.
 - [ ] Public report/API contract is not final.
 - [ ] Advanced metadata evidence sources are incomplete.
 - [ ] Production security and deployment controls are not complete.
-- [ ] Current Observer integration workflow is not green.
 
 ### Lab repository
 
 - [x] Three-broker Kafka 4.4.0 combined KRaft Compose profile exists.
 - [x] Independent acknowledgement ledger and record verifier exist.
-- [x] RG-00 runner exists; one accepted 10,000-record run is recorded.
-- [x] RG-01 sustained-load runner exists; one standalone 100,000-record run is recorded.
-- [x] RG-06 acknowledgement-uncertainty runner exists; five isolated Lab repetitions are recorded.
-- [ ] RG-00 needs two more clean accepted repetitions.
-- [ ] RG-01 needs three clean accepted repetitions and a passing Product integration.
-- [ ] RG-06 needs current-main artifact review and a fresh Product evaluation result.
-- [ ] RG-02, RG-03, RG-04, RG-05, RG-07, RG-08, and RG-09 are not implemented.
-- [ ] Dedicated-controller, separate-storage, and real availability-zone profiles are not present.
-- [ ] RG-01 CI currently uses a 10,000-record setting. It does not by itself prove the host-specific high-load measurements in the scenario specification.
+- [x] RG-00 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved.
+- [x] RG-01 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved.
+- [x] RG-06 passed five isolated Lab repetitions. Each run preserved one confirmed write and found one unknown outcome.
+- [x] RG-08 passed five isolated Lab repetitions. Each run preserved 15,000 confirmed writes. The high-frequency monitor observed ISR 3→2→3 while the sparse endpoint states were equal.
+- [ ] RG-02 requires a six-broker reassignment profile and a second broker failure during active reassignment.
+- [ ] RG-03 requires separate metadata and broker-data storage plus controlled disk/volume failure tests.
+- [ ] RG-04 requires at least three dedicated controllers and three broker-only nodes.
+- [ ] RG-05 requires a preflight and direct evidence of actual ELR state and leader eligibility.
+- [ ] RG-07 requires independent physical or cloud failure domains. Local rack labels and container shutdowns are not sufficient.
+- [ ] RG-09 requires transactional workloads, coordinator failure, transaction-state recovery, and `read_committed` verification.
+- [ ] RG-01 CI uses a 10,000-record workload. It does not prove the host-specific high-load measurements in the scenario specification.
+- [ ] RG-08 Product integration remains pending.
 
 ### Current CI results
 
-- Lab smoke workflow run `47514543247`: passed.
-- Lab RG-01 workflow run `47514543236`: failed in the three-repetition step.
-- Product Observer integration run `47514497124`: failed in the Observer integration step.
-- The failure output requires focused extraction and diagnosis. Do not infer a root cause from broker logs alone.
-- Earlier successful runs do not replace validation of the current `main` commits.
+- Product Maven CI run [47520078819](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078819): passed.
+- Product Observer integration run [47520078793](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078793): queued at the time of this audit.
+- Previous Product integration run [47519218656](https://github.com/KrishCodesw/recoveryguard/actions/runs/47519218656): unit tests, five RG-06 Product evaluations, and one RG-01 Product check passed. The overall run failed at RG-08 because earlier scenario topics remained in the cluster and produced unrelated leader transitions in the Product report.
+- Lab RG-00 run [47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490): passed three repetitions.
+- Lab RG-01 run [47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505): passed three repetitions.
+- Lab RG-06 run [47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412): passed five repetitions with the expected `INCONCLUSIVE` verdict.
+- Lab RG-08 run [47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838): passed five repetitions. Evidence is in artifact `rg08-evidence-47519668838-1`.
+- The Product RG-08 runner now deletes earlier scenario topics before the sparse observation campaign, checks cleanup, and removes each test topic after comparison. The Product integration workflow pins Lab commit `831606c2`.
 
 ## 15. Final acceptance campaign
 
