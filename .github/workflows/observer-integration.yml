@@ -28,9 +28,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: KrishCodesw/recoveryguard-lab
-          # Pin the Lab revision that includes the record-evidence export,
-          # Windows-native output path support, and Windows directory-fsync handling.
-          ref: 914085f78017d5ec4481f84fbf1b2ec107367f0f
+          # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
+          # runner plus independent record-evidence export.
+          ref: 0d31bece5f49e0a2c3f1e65a57bb7a8b3e4b235e
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
