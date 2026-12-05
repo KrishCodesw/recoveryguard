@@ -132,9 +132,13 @@ public final class RecordIntegrityEvidenceEvaluator {
 
         for (ProducerRecordOutcome expected : producer.outcomes()) {
             if (expected.outcome() != ProducerOutcome.ACKNOWLEDGED) {
-                if (expected.outcome() == ProducerOutcome.UNKNOWN
-                        || observedById.containsKey(expected.recordId())) {
+                if (expected.outcome() == ProducerOutcome.UNKNOWN) {
                     unresolvedIds.add(expected.recordId());
+                } else if (expected.outcome() == ProducerOutcome.NOT_ACKNOWLEDGED
+                        && observedById.containsKey(expected.recordId())) {
+                    // The Lab uses NOT_ACKNOWLEDGED only for a definitive send rejection.
+                    // A matching record in a complete readback contradicts that result.
+                    violatingIds.add(expected.recordId());
                 }
                 continue;
             }

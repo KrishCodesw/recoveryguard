@@ -141,11 +141,23 @@ class RecordIntegrityEvidenceEvaluatorTest {
     }
 
     @Test
-    void unacknowledgedRecordFoundInReadbackRemainsInconclusive() {
+    void rejectedSendFoundInReadbackProvesContradiction() {
         RecordIntegrityEvidence evidence = evidence(true, true,
                 List.of(new ProducerRecordOutcome(
                         RECORD_ID, HASH, ProducerOutcome.NOT_ACKNOWLEDGED, null, null, null)),
                 List.of(observed(RECORD_ID, HASH, 0, 11L)));
+
+        DataIntegrityVerdict verdict = evaluate(evidence, CLUSTER_ID);
+
+        assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_FAILURE, verdict);
+    }
+
+    @Test
+    void rejectedSendMissingFromReadbackRemainsInconclusive() {
+        RecordIntegrityEvidence evidence = evidence(true, true,
+                List.of(new ProducerRecordOutcome(
+                        RECORD_ID, HASH, ProducerOutcome.NOT_ACKNOWLEDGED, null, null, null)),
+                List.of());
 
         DataIntegrityVerdict verdict = evaluate(evidence, CLUSTER_ID);
 
