@@ -159,7 +159,7 @@ jq -e '
   and ([.validation.checkEvaluations[] |
        select(.checkId == "RECOVERY_TRANSITION_OBSERVED"
               and .outcome == "NOT_OBSERVED")] | length) == 1
-  and (.notObservedCheckIds | index("RECOVERY_TRANSITION_OBSERVED")) != null
+  and (.validation.notObservedCheckIds | index("RECOVERY_TRANSITION_OBSERVED")) != null
 ' "$capture_dir/report.json" >/dev/null
 
 echo "Recovery capture, SQLite persistence, integrity verification, and report checks passed."
