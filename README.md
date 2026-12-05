@@ -6,7 +6,27 @@ RecoveryGuard is a read-only system for collecting Kafka metadata around recover
 
 Kafka can restore service after a failure. Service restoration alone does not prove that acknowledged writes were preserved. RecoveryGuard is designed to make the available evidence, validation scope, and remaining uncertainty explicit.
 
-> **Development status:** Active engineering prototype. The repository contains Kafka Admin API observation, bounded metadata capture, recovery change detection, timeline reconstruction, SQLite evidence persistence, evidence hash verification, and a deterministic VerdictEngine. RG-06 and RG-01 Lab evidence integration are implemented. The current product is not a production-ready release: the RG-01 end-to-end workflow is not yet green, the public report/API contract is not final, and advanced Kafka evidence sources and topologies remain incomplete.
+> **Development status (2026-12-05):** Active engineering prototype. Product CI passes 103 unit tests. The Observer integration passes against the Lab Kafka 4.4.0 cluster. It validates RG-00 leader failure, RG-01 follower recovery, and RG-06 acknowledgement uncertainty. The integration evaluates five isolated RG-06 evidence bundles. Product and Lab both return `INCONCLUSIVE` for each unknown acknowledgement. Product is not production ready. Advanced Kafka metadata sources, RG-02 through RG-05 and RG-07 through RG-09, security profiles, public API, and release packaging remain incomplete.
+
+
+##  Verified experiment milestone
+
+Lab and Product CI provide the following evidence on 2026-12-05:
+
+| Scenario | Lab result | Product result |
+|---|---|---|
+| RG-00 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; no reported mismatch | Controlled leader-failure observation and separate record-evidence evaluation passed in Product integration |
+| RG-01 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; ISR returned to 3 | Follower outage, ISR change, recovery, and independent record-evidence evaluation passed in Product integration |
+| RG-06 | 5 isolated runs; each preserved one confirmed write and found one unknown outcome; Lab verdict `INCONCLUSIVE` | Product evaluated all 5 bundles and returned data-integrity `INCONCLUSIVE` for each |
+
+These results apply to the three-node combined broker/controller KRaft profile using Apache Kafka 4.4.0. They do not prove dedicated-controller, storage-replacement, reassignment, ELR, availability-zone, observation-gap, or transaction recovery.
+
+Workflow records:
+- [Product integration with five RG-06 evaluations](https://github.com/KrishCodesw/recoveryguard/actions/runs/47516360411)
+- [Product unit CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/47516360535)
+- [Lab RG-00 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490)
+- [Lab RG-01 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)
+- [Lab RG-06 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)
 
 ## Capabilities implemented
 

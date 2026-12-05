@@ -156,6 +156,6 @@ Every new Admin API call requires a review of permissions, request cost, timeout
 
 ## 11. Integration test
 
-Product CI runs Observer integration tests against a pinned Lab revision. The test checks bounded capture, SQLite persistence, hash verification, repeatability of stable metadata, and detection of a controlled leader change.
+Product CI runs Observer integration tests against a pinned Lab revision. The test checks bounded capture, SQLite persistence, hash verification, repeatability of stable metadata, and detection of controlled leader and follower failures. It evaluates independent record-integrity evidence exported by the Lab. Its RG-06 path runs five isolated acknowledgement-uncertainty repetitions and compares each Lab result with the Product verdict. Product must report metadata recovery separately from record integrity. An unknown producer outcome remains `INCONCLUSIVE`.
 
 The Lab is a test fixture, not a product runtime dependency.

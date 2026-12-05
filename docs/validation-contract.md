@@ -180,6 +180,15 @@ Before implementation, the project owner must approve:
 
 A reviewed pull request must update this contract, the decision table, tests, and implementation together. Do not change verdict semantics as an incidental part of adding evidence traceability.
 
+
+### Producer outcome contradictions
+
+The record-integrity evaluator uses the complete Lab evidence bundle. A record outcome of `UNKNOWN` remains unresolved even when the record appears in readback. Product must not convert that result into an acknowledgement or a loss claim.
+
+A record outcome of `NOT_ACKNOWLEDGED` represents a definitive rejected send in the current Lab contract. If that record ID appears in a complete post-recovery readback, the producer ledger and readback contradict each other. Product reports an integrity violation. This rule does not apply to an `UNKNOWN` outcome.
+
+The Lab records repeated or conflicting producer outcome events as contradictory. The exported outcome for that record is `UNKNOWN`, and Lab verification is `INCONCLUSIVE`. The Product evaluator must not infer a confirmed acknowledgement from the presence of a record alone.
+
 ## 9. Current implementation status
 
 | Capability | Status |
