@@ -1,6 +1,9 @@
 name: Observer integration
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -30,7 +33,7 @@ jobs:
           repository: KrishCodesw/recoveryguard-lab
           # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
           # runner plus independent record-evidence export.
-          ref: 0d31bece5f49e0a2c3f1e65a57bb7a8b3e4b235e
+          ref: fc2728eca2d906ccb30e10845837770eeb5e1fd1
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
