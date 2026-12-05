@@ -32,8 +32,12 @@ class SQLiteEvidenceStoreTest {
         SQLiteEvidenceStore store = newStore();
         store.initialize();
 
-        ClusterMetadataSnapshot first = snapshot(firstTime, Set.of(1, 2),
-                new PartitionMetadataSnapshot(1, Set.of(1, 2), Set.of(1, 2)));
+        PartitionRef partitionRef = new PartitionRef("orders", 0);
+        ClusterMetadataSnapshot first = new ClusterMetadataSnapshot(
+                "cluster-1", firstTime, Set.of(1, 2),
+                Map.of(partitionRef, new PartitionMetadataSnapshot(
+                        1, Set.of(1, 2), Set.of(1, 2), Set.of(2), Set.of(1))),
+                Map.of(1, "rack-a", 2, "rack-b"));
         ClusterMetadataSnapshot second = snapshot(secondTime, Set.of(1, 2),
                 new PartitionMetadataSnapshot(2, Set.of(1, 2), Set.of(1, 2)));
 
@@ -53,6 +57,11 @@ class SQLiteEvidenceStoreTest {
         assertEquals(secondTime, metadata.completedAt());
         assertEquals(SQLiteEvidenceStore.CURRENT_SCHEMA_VERSION, metadata.schemaVersion());
         assertEquals(List.of(first, second), store.loadObservations(investigationId));
+        ClusterMetadataSnapshot restored = store.loadObservations(investigationId).get(0);
+        PartitionMetadataSnapshot restoredPartition = restored.partitions().get(partitionRef);
+        assertEquals(Set.of(2), restoredPartition.eligibleLeaderReplicaIds());
+        assertEquals(Set.of(1), restoredPartition.lastKnownEligibleLeaderReplicaIds());
+        assertEquals(Map.of(1, "rack-a", 2, "rack-b"), restored.brokerRacks());
         assertEquals(timeline, store.loadTimeline(investigationId));
     }
 

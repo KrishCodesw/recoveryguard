@@ -8,14 +8,26 @@ import java.util.Set;
  * Immutable cluster metadata collected at one point in time.
  *
  * <p>Partition replica assignments can contain broker IDs that are absent
- * from brokerIds. This represents unavailable replicas.</p>
+ * from brokerIds. This represents unavailable replicas. brokerRacks contains
+ * only rack labels returned by Kafka. A missing entry means that no rack
+ * label was available for that broker in this observation.</p>
  */
 public record ClusterMetadataSnapshot(
         String clusterId,
         Instant observedAt,
         Set<Integer> brokerIds,
-        Map<PartitionRef, PartitionMetadataSnapshot> partitions
+        Map<PartitionRef, PartitionMetadataSnapshot> partitions,
+        Map<Integer, String> brokerRacks
 ) {
+    public ClusterMetadataSnapshot(
+            String clusterId,
+            Instant observedAt,
+            Set<Integer> brokerIds,
+            Map<PartitionRef, PartitionMetadataSnapshot> partitions
+    ) {
+        this(clusterId, observedAt, brokerIds, partitions, Map.of());
+    }
+
     public ClusterMetadataSnapshot {
         if (clusterId == null || clusterId.isBlank()) {
             throw new IllegalArgumentException("clusterId cannot be blank");
@@ -29,9 +41,13 @@ public record ClusterMetadataSnapshot(
         if (partitions == null) {
             throw new IllegalArgumentException("partitions is required");
         }
+        if (brokerRacks == null) {
+            throw new IllegalArgumentException("brokerRacks is required");
+        }
 
         brokerIds = Set.copyOf(brokerIds);
         partitions = Map.copyOf(partitions);
+        brokerRacks = Map.copyOf(brokerRacks);
 
         if (brokerIds.stream().anyMatch(id -> id == null || id < 0)) {
             throw new IllegalArgumentException("brokerIds must contain non-negative broker IDs");
@@ -39,6 +55,14 @@ public record ClusterMetadataSnapshot(
         if (partitions.entrySet().stream()
                 .anyMatch(entry -> entry.getKey() == null || entry.getValue() == null)) {
             throw new IllegalArgumentException("partitions cannot contain null keys or values");
+        }
+        if (brokerRacks.entrySet().stream().anyMatch(entry ->
+                entry.getKey() == null || entry.getKey() < 0
+                        || entry.getValue() == null || entry.getValue().isBlank())) {
+            throw new IllegalArgumentException("brokerRacks must contain valid broker IDs and rack labels");
+        }
+        if (!brokerIds.containsAll(brokerRacks.keySet())) {
+            throw new IllegalArgumentException("brokerRacks can only describe brokers in brokerIds");
         }
     }
 }

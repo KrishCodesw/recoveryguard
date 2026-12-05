@@ -112,6 +112,13 @@ public final class KafkaMetadataSnapshotCollector {
             brokerIds.add(node.id());
         }
 
+        Map<Integer, String> brokerRacks = new LinkedHashMap<>();
+        for (Node node : nodes) {
+            if (node.hasRack() && node.rack() != null && !node.rack().isBlank()) {
+                brokerRacks.put(node.id(), node.rack());
+            }
+        }
+
         Map<PartitionRef, PartitionMetadataSnapshot> partitions = new LinkedHashMap<>();
         descriptions.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -130,10 +137,17 @@ public final class KafkaMetadataSnapshotCollector {
                         Integer leaderId = partition.leader() == null
                                 ? null
                                 : partition.leader().id();
+                        Set<Integer> eligibleLeaderReplicas = partition.elr().stream()
+                                .map(Node::id)
+                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+                        Set<Integer> lastKnownEligibleLeaderReplicas = partition.lastKnownElr().stream()
+                                .map(Node::id)
+                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
 
                         PartitionRef reference = new PartitionRef(topic.name(), partition.partition());
-                        PartitionMetadataSnapshot metadata =
-                                new PartitionMetadataSnapshot(leaderId, replicas, isr);
+                        PartitionMetadataSnapshot metadata = new PartitionMetadataSnapshot(
+                                leaderId, replicas, isr,
+                                eligibleLeaderReplicas, lastKnownEligibleLeaderReplicas);
                         if (partitions.put(reference, metadata) != null) {
                             throw new IllegalArgumentException(
                                     "duplicate partition metadata: " + reference);
@@ -141,6 +155,6 @@ public final class KafkaMetadataSnapshotCollector {
                     }
                 });
 
-        return new ClusterMetadataSnapshot(clusterId, observedAt, brokerIds, partitions);
+        return new ClusterMetadataSnapshot(clusterId, observedAt, brokerIds, partitions, brokerRacks);
     }
 }

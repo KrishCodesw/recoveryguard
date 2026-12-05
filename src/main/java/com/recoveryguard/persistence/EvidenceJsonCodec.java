@@ -36,11 +36,17 @@ final class EvidenceJsonCodec {
                         entry.getKey().partition(),
                         entry.getValue().leaderId(),
                         entry.getValue().replicaIds().stream().sorted().toList(),
-                        entry.getValue().isrIds().stream().sorted().toList()))
+                        entry.getValue().isrIds().stream().sorted().toList(),
+                        entry.getValue().eligibleLeaderReplicaIds().stream().sorted().toList(),
+                        entry.getValue().lastKnownEligibleLeaderReplicaIds().stream().sorted().toList()))
+                .toList();
+        List<BrokerRackPayload> brokerRacks = snapshot.brokerRacks().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> new BrokerRackPayload(entry.getKey(), entry.getValue()))
                 .toList();
         return write(new SnapshotPayload(
                 snapshot.clusterId(), snapshot.observedAt(),
-                snapshot.brokerIds().stream().sorted().toList(), partitions));
+                snapshot.brokerIds().stream().sorted().toList(), partitions, brokerRacks));
     }
 
     String encodeTimelineEntry(RecoveryTimelineEntry entry) {
@@ -56,9 +62,17 @@ final class EvidenceJsonCodec {
                 .collect(Collectors.toMap(
                         item -> new PartitionRef(item.topic(), item.partition()),
                         item -> new PartitionMetadataSnapshot(
-                                item.leaderId(), Set.copyOf(item.replicaIds()), Set.copyOf(item.isrIds()))));
+                                item.leaderId(),
+                                safeSet(item.replicaIds()),
+                                safeSet(item.isrIds()),
+                                safeSet(item.eligibleLeaderReplicaIds()),
+                                safeSet(item.lastKnownEligibleLeaderReplicaIds()))));
+        Map<Integer, String> brokerRacks = payload.brokerRacks() == null
+                ? Map.of()
+                : payload.brokerRacks().stream().collect(Collectors.toMap(
+                        BrokerRackPayload::brokerId, BrokerRackPayload::rack));
         return new ClusterMetadataSnapshot(payload.clusterId(), payload.observedAt(),
-                Set.copyOf(payload.brokerIds()), partitions);
+                Set.copyOf(payload.brokerIds()), partitions, brokerRacks);
     }
 
     RecoveryTimelineEntry decodeTimelineEntry(String json) {
@@ -87,6 +101,10 @@ final class EvidenceJsonCodec {
                 TimelineOrderingConfidence.valueOf(payload.orderingConfidence()), snapshot, null);
     }
 
+    private static <T> Set<T> safeSet(List<T> values) {
+        return values == null ? Set.of() : Set.copyOf(values);
+    }
+
     private String write(Object value) {
         try {
             return mapper.writeValueAsString(value);
@@ -107,7 +125,8 @@ final class EvidenceJsonCodec {
             String clusterId,
             Instant observedAt,
             List<Integer> brokerIds,
-            List<PartitionPayload> partitions
+            List<PartitionPayload> partitions,
+            List<BrokerRackPayload> brokerRacks
     ) {}
 
     record PartitionPayload(
@@ -115,8 +134,12 @@ final class EvidenceJsonCodec {
             int partition,
             Integer leaderId,
             List<Integer> replicaIds,
-            List<Integer> isrIds
+            List<Integer> isrIds,
+            List<Integer> eligibleLeaderReplicaIds,
+            List<Integer> lastKnownEligibleLeaderReplicaIds
     ) {}
+
+    record BrokerRackPayload(int brokerId, String rack) {}
 
     record EventPayload(
             UUID eventId,

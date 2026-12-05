@@ -22,11 +22,12 @@ class KafkaMetadataSnapshotCollectorTest {
 
     @Test
     void mapsKafkaMetadataIntoImmutableSnapshot() {
-        Node broker1 = new Node(1, "broker-1", 9092);
-        Node broker2 = new Node(2, "broker-2", 9092);
-        Node broker3 = new Node(3, "broker-3", 9092);
+        Node broker1 = new Node(1, "broker-1", 9092, "rack-a");
+        Node broker2 = new Node(2, "broker-2", 9092, "rack-b");
+        Node broker3 = new Node(3, "broker-3", 9092, "rack-c");
         TopicPartitionInfo partition = new TopicPartitionInfo(
-                0, broker2, List.of(broker1, broker2, broker3), List.of(broker2, broker3));
+                0, broker2, List.of(broker1, broker2, broker3),
+                List.of(broker2, broker3), List.of(broker3), List.of(broker1));
         TopicDescription topic = new TopicDescription("orders", false, List.of(partition));
 
         ClusterMetadataSnapshot snapshot = KafkaMetadataSnapshotCollector.toSnapshot(
@@ -45,6 +46,9 @@ class KafkaMetadataSnapshotCollectorTest {
         assertEquals(2, metadata.leaderId());
         assertEquals(Set.of(1, 2, 3), metadata.replicaIds());
         assertEquals(Set.of(2, 3), metadata.isrIds());
+        assertEquals(Set.of(3), metadata.eligibleLeaderReplicaIds());
+        assertEquals(Set.of(1), metadata.lastKnownEligibleLeaderReplicaIds());
+        assertEquals(Map.of(1, "rack-a", 2, "rack-b", 3, "rack-c"), snapshot.brokerRacks());
     }
 
     @Test
