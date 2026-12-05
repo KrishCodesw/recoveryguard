@@ -512,7 +512,7 @@ for attempt in 1 2 3 4 5; do
   mvn --batch-mode --no-transfer-progress -q \
     -DskipTests exec:java \
     -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-    "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 3 --interval-ms 10000 --timeout-ms 30000 --database ${rg08_db} --report ${rg08_report}" \
+    "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 3 --interval-ms 30000 --timeout-ms 30000 --database ${rg08_db} --report ${rg08_report}" \
     > "$rg08_capture_log" 2>&1 &
   rg08_capture_pid=$!
 
@@ -520,9 +520,9 @@ for attempt in 1 2 3 4 5; do
   (
     cd "$lab_dir"
     RG08_CAPTURE_DB="$rg08_db" \
-    RG08_RECORD_COUNT=5000 \
+    RG08_RECORD_COUNT=15000 \
     RG08_INTERVAL_MS=5 \
-    RG08_OBSERVATION_INTERVAL_MS=10000 \
+    RG08_OBSERVATION_INTERVAL_MS=30000 \
     RG08_MONITOR_INTERVAL_MS=100 \
     RG08_OUTAGE_HOLD_MS=750 \
       bash scripts/rg-08-observation-gap.sh "$rg08_run" "$rg08_topic" "$rg08_output"
@@ -548,7 +548,7 @@ for attempt in 1 2 3 4 5; do
     and .sparseBeforeEqualsAfter == true
     and .highFrequencySawIsrTwo == true
     and .highFrequencySawIsrThree == true
-    and .confirmedWrites == 5000
+    and .confirmedWrites == 15000
     and .labVerifier.status == "PASS"
     and .labVerifier.missingConfirmedWrites == 0
   ' "$rg08_scenario" >/dev/null

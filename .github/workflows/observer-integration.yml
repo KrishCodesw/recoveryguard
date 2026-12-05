@@ -33,7 +33,7 @@ jobs:
           repository: KrishCodesw/recoveryguard-lab
           # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
           # runner plus independent record-evidence export, Admin API controller preflight, and explicit producer-outcome contradiction checks.
-          ref: 977e4484648b7d8c8babc55c43932675d8b1b01d
+          ref: d2f4b8dbcd094f08e079de059e4e0ae3c816c831
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
