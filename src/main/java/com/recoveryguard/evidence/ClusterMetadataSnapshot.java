@@ -17,15 +17,30 @@ public record ClusterMetadataSnapshot(
         Instant observedAt,
         Set<Integer> brokerIds,
         Map<PartitionRef, PartitionMetadataSnapshot> partitions,
-        Map<Integer, String> brokerRacks
+        Map<Integer, String> brokerRacks,
+        FeatureMetadataEvidence featureMetadataEvidence
 ) {
+    public ClusterMetadataSnapshot(
+            String clusterId,
+            Instant observedAt,
+            Set<Integer> brokerIds,
+            Map<PartitionRef, PartitionMetadataSnapshot> partitions,
+            Map<Integer, String> brokerRacks
+    ) {
+        this(clusterId, observedAt, brokerIds, partitions, brokerRacks,
+                FeatureMetadataEvidence.unavailable(observedAt,
+                        "Feature metadata was not collected by this snapshot constructor"));
+    }
+
     public ClusterMetadataSnapshot(
             String clusterId,
             Instant observedAt,
             Set<Integer> brokerIds,
             Map<PartitionRef, PartitionMetadataSnapshot> partitions
     ) {
-        this(clusterId, observedAt, brokerIds, partitions, Map.of());
+        this(clusterId, observedAt, brokerIds, partitions, Map.of(),
+                FeatureMetadataEvidence.unavailable(observedAt,
+                        "Feature metadata was not collected by this snapshot constructor"));
     }
 
     public ClusterMetadataSnapshot {
@@ -43,6 +58,9 @@ public record ClusterMetadataSnapshot(
         }
         if (brokerRacks == null) {
             throw new IllegalArgumentException("brokerRacks is required");
+        }
+        if (featureMetadataEvidence == null) {
+            throw new IllegalArgumentException("featureMetadataEvidence is required");
         }
 
         brokerIds = Set.copyOf(brokerIds);

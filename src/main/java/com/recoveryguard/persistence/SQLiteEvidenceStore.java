@@ -32,7 +32,7 @@ import java.util.UUID;
  * starts, before accepting new work.</p>
  */
 public final class SQLiteEvidenceStore {
-    public static final int CURRENT_SCHEMA_VERSION = 2;
+    public static final int CURRENT_SCHEMA_VERSION = 3;
 
     private final Path databasePath;
     private final String jdbcUrl;

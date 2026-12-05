@@ -1,6 +1,8 @@
 package com.recoveryguard.persistence;
 
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
+import com.recoveryguard.evidence.FeatureMetadataEvidence;
+import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.RecoveryTimeline;
@@ -37,7 +39,17 @@ class SQLiteEvidenceStoreTest {
                 "cluster-1", firstTime, Set.of(1, 2),
                 Map.of(partitionRef, new PartitionMetadataSnapshot(
                         1, Set.of(1, 2), Set.of(1, 2), Set.of(2), Set.of(1))),
-                Map.of(1, "rack-a", 2, "rack-b"));
+                Map.of(1, "rack-a", 2, "rack-b"),
+                new FeatureMetadataEvidence(firstTime, 1,
+                        FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                        Map.of(
+                                FeatureMetadataEvidence.ELR_FEATURE_NAME,
+                                new KafkaFeatureVersionSnapshot((short) 0, (short) 1,
+                                        (short) 1, (short) 1),
+                                "transaction.version",
+                                new KafkaFeatureVersionSnapshot((short) 0, (short) 2,
+                                        (short) 2, (short) 2)),
+                        77L, null));
         ClusterMetadataSnapshot second = snapshot(secondTime, Set.of(1, 2),
                 new PartitionMetadataSnapshot(2, Set.of(1, 2), Set.of(1, 2)));
 
@@ -62,6 +74,13 @@ class SQLiteEvidenceStoreTest {
         assertEquals(Set.of(2), restoredPartition.eligibleLeaderReplicaIds());
         assertEquals(Set.of(1), restoredPartition.lastKnownEligibleLeaderReplicaIds());
         assertEquals(Map.of(1, "rack-a", 2, "rack-b"), restored.brokerRacks());
+        assertEquals(FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                restored.featureMetadataEvidence().status());
+        assertEquals(FeatureMetadataEvidence.ElrCapability.ENABLED,
+                restored.featureMetadataEvidence().elrCapability());
+        assertEquals((Long) 77L, restored.featureMetadataEvidence().finalizedFeaturesEpoch());
+        assertEquals((short) 1, restored.featureMetadataEvidence().features()
+                .get(FeatureMetadataEvidence.ELR_FEATURE_NAME).finalizedMaxVersionLevel());
         assertEquals(timeline, store.loadTimeline(investigationId));
     }
 

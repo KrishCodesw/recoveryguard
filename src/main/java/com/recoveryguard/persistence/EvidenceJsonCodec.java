@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
+import com.recoveryguard.evidence.FeatureMetadataEvidence;
+import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.RecoveryEvent;
@@ -44,9 +46,24 @@ final class EvidenceJsonCodec {
                 .sorted(Map.Entry.comparingByKey())
                 .map(entry -> new BrokerRackPayload(entry.getKey(), entry.getValue()))
                 .toList();
+        FeatureMetadataEvidence featureEvidence = snapshot.featureMetadataEvidence();
+        Map<String, FeaturePayload> featurePayloads = featureEvidence.features().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .collect(Collectors.toMap(Map.Entry::getKey,
+                        entry -> new FeaturePayload(
+                                entry.getValue().supportedMinVersion(),
+                                entry.getValue().supportedMaxVersion(),
+                                entry.getValue().finalizedMinVersionLevel(),
+                                entry.getValue().finalizedMaxVersionLevel()),
+                        (left, right) -> left, java.util.LinkedHashMap::new));
+        FeatureMetadataPayload featureMetadata = new FeatureMetadataPayload(
+                featureEvidence.observedAt(), featureEvidence.sourceNodeId(),
+                featureEvidence.status().name(), featurePayloads,
+                featureEvidence.finalizedFeaturesEpoch(), featureEvidence.error());
         return write(new SnapshotPayload(
                 snapshot.clusterId(), snapshot.observedAt(),
-                snapshot.brokerIds().stream().sorted().toList(), partitions, brokerRacks));
+                snapshot.brokerIds().stream().sorted().toList(), partitions,
+                brokerRacks, featureMetadata));
     }
 
     String encodeTimelineEntry(RecoveryTimelineEntry entry) {
@@ -71,8 +88,28 @@ final class EvidenceJsonCodec {
                 ? Map.of()
                 : payload.brokerRacks().stream().collect(Collectors.toMap(
                         BrokerRackPayload::brokerId, BrokerRackPayload::rack));
+        FeatureMetadataEvidence featureEvidence;
+        if (payload.featureMetadata() == null) {
+            featureEvidence = FeatureMetadataEvidence.unavailable(
+                    payload.observedAt(), "Feature metadata was not recorded in this snapshot");
+        } else {
+            FeatureMetadataPayload featurePayload = payload.featureMetadata();
+            Map<String, KafkaFeatureVersionSnapshot> features = featurePayload.features() == null
+                    ? Map.of()
+                    : featurePayload.features().entrySet().stream().collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            entry -> new KafkaFeatureVersionSnapshot(
+                                    entry.getValue().supportedMinVersion(),
+                                    entry.getValue().supportedMaxVersion(),
+                                    entry.getValue().finalizedMinVersionLevel(),
+                                    entry.getValue().finalizedMaxVersionLevel())));
+            featureEvidence = new FeatureMetadataEvidence(
+                    featurePayload.observedAt(), featurePayload.sourceNodeId(),
+                    FeatureMetadataEvidence.CollectionStatus.valueOf(featurePayload.status()),
+                    features, featurePayload.finalizedFeaturesEpoch(), featurePayload.error());
+        }
         return new ClusterMetadataSnapshot(payload.clusterId(), payload.observedAt(),
-                Set.copyOf(payload.brokerIds()), partitions, brokerRacks);
+                Set.copyOf(payload.brokerIds()), partitions, brokerRacks, featureEvidence);
     }
 
     RecoveryTimelineEntry decodeTimelineEntry(String json) {
@@ -126,7 +163,8 @@ final class EvidenceJsonCodec {
             Instant observedAt,
             List<Integer> brokerIds,
             List<PartitionPayload> partitions,
-            List<BrokerRackPayload> brokerRacks
+            List<BrokerRackPayload> brokerRacks,
+            FeatureMetadataPayload featureMetadata
     ) {}
 
     record PartitionPayload(
@@ -140,6 +178,22 @@ final class EvidenceJsonCodec {
     ) {}
 
     record BrokerRackPayload(int brokerId, String rack) {}
+
+    record FeatureMetadataPayload(
+            Instant observedAt,
+            Integer sourceNodeId,
+            String status,
+            Map<String, FeaturePayload> features,
+            Long finalizedFeaturesEpoch,
+            String error
+    ) {}
+
+    record FeaturePayload(
+            Short supportedMinVersion,
+            Short supportedMaxVersion,
+            Short finalizedMinVersionLevel,
+            Short finalizedMaxVersionLevel
+    ) {}
 
     record EventPayload(
             UUID eventId,

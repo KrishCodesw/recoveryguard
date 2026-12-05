@@ -1,9 +1,15 @@
 package com.recoveryguard.observer;
 
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
+import com.recoveryguard.evidence.FeatureMetadataEvidence;
+import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.clients.admin.DescribeFeaturesOptions;
+import org.apache.kafka.clients.admin.FeatureMetadata;
+import org.apache.kafka.clients.admin.FinalizedVersionRange;
+import org.apache.kafka.clients.admin.SupportedVersionRange;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
 import org.apache.kafka.clients.admin.ListTopicsOptions;
@@ -75,7 +81,10 @@ public final class KafkaMetadataSnapshotCollector {
                             admin.describeTopics(topicNames).allTopicNames(),
                             timeoutMs);
 
-            return toSnapshot(clusterId, Instant.now(), nodes, descriptions);
+            Instant observedAt = Instant.now();
+            FeatureMetadataEvidence featureEvidence = collectFeatureMetadata(
+                    admin, nodes, observedAt, timeoutMs);
+            return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
         } finally {
             admin.close(ADMIN_CLOSE_TIMEOUT);
         }
@@ -103,11 +112,66 @@ public final class KafkaMetadataSnapshotCollector {
                 .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
     }
 
+    private static FeatureMetadataEvidence collectFeatureMetadata(
+            Admin admin, Collection<Node> nodes, Instant observedAt, int timeoutMs)
+            throws InterruptedException {
+        Node source = nodes.stream()
+                .filter(node -> node != null)
+                .min(java.util.Comparator.comparingInt(Node::id))
+                .orElse(null);
+        if (source == null) {
+            return FeatureMetadataEvidence.unavailable(
+                    observedAt, "No broker node was available for DescribeFeatures");
+        }
+
+        try {
+            FeatureMetadata metadata = await(
+                    "describeFeatures.node-" + source.id(),
+                    admin.describeFeatures(new DescribeFeaturesOptions().nodeId(source.id()))
+                            .featureMetadata(),
+                    timeoutMs);
+            Map<String, KafkaFeatureVersionSnapshot> features = new java.util.TreeMap<>();
+            for (Map.Entry<String, SupportedVersionRange> entry : metadata.supportedFeatures().entrySet()) {
+                SupportedVersionRange range = entry.getValue();
+                features.put(entry.getKey(), new KafkaFeatureVersionSnapshot(
+                        range.minVersion(), range.maxVersion(), null, null));
+            }
+            for (Map.Entry<String, FinalizedVersionRange> entry : metadata.finalizedFeatures().entrySet()) {
+                FinalizedVersionRange range = entry.getValue();
+                KafkaFeatureVersionSnapshot supported = features.get(entry.getKey());
+                features.put(entry.getKey(), new KafkaFeatureVersionSnapshot(
+                        supported == null ? null : supported.supportedMinVersion(),
+                        supported == null ? null : supported.supportedMaxVersion(),
+                        range.minVersionLevel(), range.maxVersionLevel()));
+            }
+            return new FeatureMetadataEvidence(observedAt, source.id(),
+                    FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                    features, metadata.finalizedFeaturesEpoch().orElse(null), null);
+        } catch (ExecutionException | TimeoutException | RuntimeException exception) {
+            Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
+                    ? exception.getCause() : exception;
+            String reason = cause.getClass().getSimpleName() + ": "
+                    + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
+            return FeatureMetadataEvidence.error(observedAt, source.id(), reason);
+        }
+    }
+
     static ClusterMetadataSnapshot toSnapshot(
             String clusterId,
             Instant observedAt,
             Collection<Node> nodes,
             Map<String, TopicDescription> descriptions) {
+        return toSnapshot(clusterId, observedAt, nodes, descriptions,
+                FeatureMetadataEvidence.unavailable(observedAt,
+                        "Feature metadata was not supplied to the snapshot mapper"));
+    }
+
+    static ClusterMetadataSnapshot toSnapshot(
+            String clusterId,
+            Instant observedAt,
+            Collection<Node> nodes,
+            Map<String, TopicDescription> descriptions,
+            FeatureMetadataEvidence featureMetadataEvidence) {
 
         if (nodes == null || descriptions == null) {
             throw new IllegalArgumentException("Kafka metadata collections are required");
@@ -156,6 +220,7 @@ public final class KafkaMetadataSnapshotCollector {
                     }
                 });
 
-        return new ClusterMetadataSnapshot(clusterId, observedAt, brokerIds, partitions, brokerRacks);
+        return new ClusterMetadataSnapshot(
+                clusterId, observedAt, brokerIds, partitions, brokerRacks, featureMetadataEvidence);
     }
 }
