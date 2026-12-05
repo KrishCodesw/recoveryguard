@@ -33,7 +33,7 @@ jobs:
           repository: KrishCodesw/recoveryguard-lab
           # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
           # runner plus independent record-evidence export, Admin API controller preflight, and explicit producer-outcome contradiction checks.
-          ref: d8325223c1033b8f8b56ea188d5e5207118867e8
+          ref: 977e4484648b7d8c8babc55c43932675d8b1b01d
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
@@ -43,6 +43,9 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
+
+      - name: Prepare evidence directory
+        run: mkdir -p "$RECOVERYGUARD_EVIDENCE_DIR"
 
       - name: Start the Lab Kafka cluster
         working-directory: .ci/recoveryguard-lab
@@ -60,7 +63,16 @@ jobs:
       - name: Show Lab logs on failure
         if: failure()
         working-directory: .ci/recoveryguard-lab
-        run: docker compose logs --no-color
+        run: docker compose logs --no-color | tee "$RECOVERYGUARD_EVIDENCE_DIR/kafka-cluster.log"
+
+      - name: Preserve Product and Lab evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: observer-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.RECOVERYGUARD_EVIDENCE_DIR }}
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Stop Lab cluster
         if: always()

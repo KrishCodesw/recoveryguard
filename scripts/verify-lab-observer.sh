@@ -98,12 +98,15 @@ echo "Cluster, topic/partition, topic config, and full snapshot Lab checks passe
 
 # Exercise the complete product capture path against Lab. The database and report
 # stay in the runner's temporary directory; no Lab code or ground truth is imported.
-capture_dir="$(mktemp -d)"
+capture_dir="${RECOVERYGUARD_EVIDENCE_DIR:-$(mktemp -d)}"
+mkdir -p "$capture_dir"
 # The Lab CLI requires its output directory to exist before run creation.
 mkdir -p "$capture_dir/lab-runs"
 failure_topic=""
 rg06_topics=()
 rg01_topic=""
+rg08_topics=()
+rg08_capture_pid=""
 cleanup_integration() {
   local exit_code=$?
   if [[ -n "$failure_topic" ]]; then
@@ -124,7 +127,20 @@ cleanup_integration() {
       --bootstrap-server kafka-1:19092 \
       --delete --topic "$rg01_topic") >/dev/null 2>&1 || true
   fi
-  rm -rf "$capture_dir"
+  if [[ -n "$rg08_capture_pid" ]] && kill -0 "$rg08_capture_pid" 2>/dev/null; then
+    kill "$rg08_capture_pid" 2>/dev/null || true
+    wait "$rg08_capture_pid" 2>/dev/null || true
+  fi
+  for topic in "${rg08_topics[@]}"; do
+    (cd "$lab_dir" && MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 \
+      /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-1:19092 \
+      --delete --topic "$topic") >/dev/null 2>&1 || true
+  done
+  if [[ "${RECOVERYGUARD_KEEP_EVIDENCE:-0}" != "1" ]]; then
+    rm -rf "$capture_dir"
+  else
+    echo "Evidence retained at $capture_dir"
+  fi
   exit "$exit_code"
 }
 trap cleanup_integration EXIT
@@ -466,5 +482,101 @@ jq -e '
 ' "$capture_dir/rg01-validated-report.json" >/dev/null
 
 echo "RG-01 Product check passed: follower outage observed, ISR restored, and independent record evidence validated."
+
+# RG-08: create a short follower outage entirely between two Product snapshots.
+for attempt in 1 2 3 4 5; do
+  rg08_run="observer-integration-rg08-${GITHUB_RUN_ID:-local}-${BASHPID}-${RANDOM}-${attempt}"
+  rg08_topic="recoveryguard-observer-${rg08_run}"
+  rg08_topics+=("$rg08_topic")
+  rg08_output="$capture_dir/rg08/$attempt"
+  mkdir -p "$rg08_output"
+  rg08_db="$capture_dir/rg08-$attempt.db"
+  rg08_report="$capture_dir/rg08-$attempt-report.json"
+  rg08_capture_log="$capture_dir/rg08-$attempt-capture.log"
+
+  (
+    cd "$lab_dir"
+    MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+      --bootstrap-server kafka-1:19092 \
+      --create --topic "$rg08_topic" --partitions 1 --replication-factor 3 \
+      --config min.insync.replicas=2 \
+      --config cleanup.policy=delete \
+      --config retention.ms=3600000
+    java -jar ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar create \
+      --output-dir "$(java_path "$rg08_output")" \
+      --run-id "$rg08_run" --topic "$rg08_topic" \
+      --bootstrap-servers localhost:29092 \
+      --description "RG-08 short follower outage inside Product observation gap, repetition $attempt"
+  )
+
+  mvn --batch-mode --no-transfer-progress -q \
+    -DskipTests exec:java \
+    -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
+    "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 3 --interval-ms 10000 --timeout-ms 30000 --database ${rg08_db} --report ${rg08_report}" \
+    > "$rg08_capture_log" 2>&1 &
+  rg08_capture_pid=$!
+
+  rg08_lab_status=0
+  (
+    cd "$lab_dir"
+    RG08_CAPTURE_DB="$rg08_db" \
+    RG08_RECORD_COUNT=5000 \
+    RG08_INTERVAL_MS=5 \
+    RG08_OBSERVATION_INTERVAL_MS=10000 \
+    RG08_MONITOR_INTERVAL_MS=100 \
+    RG08_OUTAGE_HOLD_MS=750 \
+      bash scripts/rg-08-observation-gap.sh "$rg08_run" "$rg08_topic" "$rg08_output"
+  ) || rg08_lab_status=$?
+
+  rg08_capture_status=0
+  wait "$rg08_capture_pid" || rg08_capture_status=$?
+  rg08_capture_pid=""
+  if [[ "$rg08_lab_status" -ne 0 || "$rg08_capture_status" -ne 0 ]]; then
+    echo "RG-08 repetition $attempt Lab status=$rg08_lab_status Product status=$rg08_capture_status" >&2
+    cat "$rg08_capture_log" >&2
+    exit 1
+  fi
+
+  rg08_lab_report="$rg08_output/reports/$rg08_run-verification.json"
+  rg08_bundle="$rg08_output/reports/$rg08_run-evidence.json"
+  rg08_scenario="$rg08_output/$rg08_run/scenario.json"
+  test -s "$rg08_db" && test -s "$rg08_report" && test -s "$rg08_lab_report" \
+    && test -s "$rg08_bundle" && test -s "$rg08_scenario"
+
+  jq -e '
+    .scenarioId == "RG-08"
+    and .sparseBeforeEqualsAfter == true
+    and .highFrequencySawIsrTwo == true
+    and .highFrequencySawIsrThree == true
+    and .confirmedWrites == 5000
+    and .labVerifier.status == "PASS"
+    and .labVerifier.missingConfirmedWrites == 0
+  ' "$rg08_scenario" >/dev/null
+
+  jq -e '
+    .schemaVersion == 2
+    and .status == "COMPLETED"
+    and .observationCount == 3
+    and .evidenceIntegrity == "VERIFIED"
+    and .validation.verdict == "RECOVERY_NOT_OBSERVED"
+    and .validation.dataIntegrityVerdict == "NOT_ASSESSED"
+    and ([.validation.checkEvaluations[] |
+         select(.checkId == "RECOVERY_TRANSITION_OBSERVED"
+                and .outcome == "NOT_OBSERVED")] | length) == 1
+    and ([.timeline[] | select(.type != "SNAPSHOT")] | length) == 0
+    and (.detectedSignalCounts.BROKER_UNAVAILABLE // 0) == 0
+    and (.detectedSignalCounts.BROKER_AVAILABLE // 0) == 0
+    and (.detectedSignalCounts.ISR_CHANGED // 0) == 0
+    and (.detectedSignalCounts.LEADER_CHANGED // 0) == 0
+    and .recordsRead == false
+    and .consumerGroupJoined == false
+    and .offsetsCommitted == false
+    and .kafkaStateChanged == false
+  ' "$rg08_report" >/dev/null
+
+  echo "RG-08 Product check $attempt/5 passed: Lab saw ISR 3->2->3; Product saw no transition between sparse snapshots."
+done
+echo "All five RG-08 Lab/Product comparisons passed."
+
 
 
