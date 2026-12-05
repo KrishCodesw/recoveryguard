@@ -546,7 +546,7 @@ for attempt in 1 2 3 4 5; do
   mvn --batch-mode --no-transfer-progress -q \
     -DskipTests exec:java \
     -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-    " -Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 3 --interval-ms 60000 --timeout-ms 30000 --database ${rg08_db} --report ${rg08_report}" \
+    "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 3 --interval-ms 60000 --timeout-ms 30000 --database ${rg08_db} --report ${rg08_report}" \
     > "$rg08_capture_log" 2>&1 &
   rg08_capture_pid=$!
 
