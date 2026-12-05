@@ -28,9 +28,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: KrishCodesw/recoveryguard-lab
-          # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
-          # runner plus independent record-evidence export.
-          ref: 0d31bece5f49e0a2c3f1e65a57bb7a8b3e4b235e
+          # Pin the Lab revision that includes the RG-01 outage-state polling and
+          # diagnostic capture, plus the RG-06 runner and evidence export.
+          ref: 9bea9dc965801cd0f2096f6e18b692e4dad1314a
           path: .ci/recoveryguard-lab
           persist-credentials: false
 
