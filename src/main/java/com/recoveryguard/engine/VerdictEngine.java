@@ -78,6 +78,9 @@ public final class VerdictEngine {
             // Evidence gates alone cannot prove that Kafka recovered correctly.
             return Verdict.INCONCLUSIVE;
         }
+        if (hasRequiredOutcome(requiredChecks, Outcome.NOT_OBSERVED)) {
+            return Verdict.RECOVERY_NOT_OBSERVED;
+        }
 
         return Verdict.RECOVERY_VALIDATED;
     }
@@ -162,6 +165,11 @@ public final class VerdictEngine {
                 .map(CheckResult::checkId)
                 .sorted()
                 .toList();
+        List<String> notObserved = allChecks.stream()
+                .filter(check -> check.outcome() == Outcome.NOT_OBSERVED)
+                .map(CheckResult::checkId)
+                .sorted()
+                .toList();
 
         List<String> limitations = allChecks.stream()
                 .flatMap(check -> check.limitations().stream())
@@ -191,6 +199,7 @@ public final class VerdictEngine {
                 provenIntegrityViolations,
                 errors,
                 inconclusive,
+                notObserved,
                 limitations,
                 evaluations);
     }

@@ -15,7 +15,7 @@ Recovery and data integrity are separate scopes.
 
 | Scope | Verdict values | Meaning |
 |---|---|---|
-| Recovery | `RECOVERY_VALIDATED`, `RECOVERY_FAILURE`, `INCONCLUSIVE`, `VALIDATION_ERROR` | Whether the required metadata/recovery proof checks pass for the declared recovery scope |
+| Recovery | `RECOVERY_VALIDATED`, `RECOVERY_FAILURE`, `RECOVERY_NOT_OBSERVED`, `INCONCLUSIVE`, `VALIDATION_ERROR` | Whether the required metadata/recovery proof checks pass for the declared recovery scope |
 | Data integrity | `NOT_ASSESSED`, `DATA_INTEGRITY_VALIDATED`, `DATA_INTEGRITY_FAILURE`, `INCONCLUSIVE`, `VALIDATION_ERROR` | Whether independent record-level evidence proves the declared record-integrity conditions |
 
 `RECOVERY_VALIDATED` does not mean that acknowledged records were preserved. Data integrity remains `NOT_ASSESSED` when no required integrity check is supplied.
@@ -31,7 +31,7 @@ A decision uses a list of immutable `CheckResult` values:
 - A proven violation requires at least one evidence reference.
 - Limitations are retained in the final result.
 
-Check IDs must be unique. Advisory checks must be optional. `WARN` is only valid for optional advisory checks. `VIOLATION_PROVEN` is only valid for a proof check and requires evidence.
+Check IDs must be unique. Advisory checks must be optional. `WARN` is only valid for optional advisory checks. `NOT_OBSERVED` is only valid for a recovery-proof check. `VIOLATION_PROVEN` is only valid for a proof check and requires evidence.
 
 ## 4. Recovery decision behaviour
 
@@ -43,7 +43,8 @@ Only required `RECOVERY_PROOF` and `EVIDENCE_GATE` checks affect the recovery ve
 | No proven recovery failure; a required recovery check has `ERROR` | `VALIDATION_ERROR` |
 | No proven failure or required error; a required recovery check is `INCONCLUSIVE` or `NOT_RUN` | `INCONCLUSIVE` |
 | No required recovery proof check is supplied | `INCONCLUSIVE` |
-| All required recovery checks pass and at least one required recovery proof check exists | `RECOVERY_VALIDATED` |
+| Required evidence is complete, but the required recovery-transition check returns `NOT_OBSERVED` | `RECOVERY_NOT_OBSERVED` |
+| All required recovery checks pass and a recovery transition was observed | `RECOVERY_VALIDATED` |
 
 A proven recovery failure takes precedence over a later execution error. An evidence gate alone cannot prove that Kafka recovered correctly.
 
@@ -94,11 +95,23 @@ RG-06 tests producer acknowledgement uncertainty. The required Product behaviour
 | `UNKNOWN` | Present | `INCONCLUSIVE`; existence is known but producer acknowledgement is not |
 | `UNKNOWN` | Missing | `INCONCLUSIVE`; do not claim acknowledged-write loss |
 | `NOT_ACKNOWLEDGED` | Missing | Does not count as an acknowledged write |
-| `NOT_ACKNOWLEDGED` | Present | `INCONCLUSIVE`; the observed write conflicts with the producer outcome |
+| `NOT_ACKNOWLEDGED` | Present | `DATA_INTEGRITY_FAILURE`; a definitive rejected send appears in complete readback |
 
 A complete readback must cover the declared topic and run. Unknown outcomes must remain visible in evidence references and limitations. They must not be converted into acknowledgements or rejections.
 
-## 9. Tests and change control
+## 9. Recovery observation semantics
+
+A final healthy leader and ISR do not prove that RecoveryGuard observed a recovery transition. The metadata evaluator requires an observed transition before it returns `RECOVERY_VALIDATED`.
+
+- A broker that disappears from the observed broker set and later returns is a transition.
+- A partition leader change is a transition. The final leader-in-ISR check still validates the final state.
+- A replica that leaves the ISR and later returns to it is a transition.
+- A complete capture with no such transition returns `RECOVERY_NOT_OBSERVED`.
+- An incomplete capture or failed evidence gate remains `INCONCLUSIVE`.
+
+The transition proves only that metadata changed. It does not prove why the change occurred. A failure and recovery that both happen between observations cannot be reconstructed from the later healthy snapshot. The Product must report `RECOVERY_NOT_OBSERVED` and preserve this limitation.
+
+## 10. Tests and change control
 
 Tests must cover:
 

@@ -7,5 +7,6 @@ public enum Outcome {
     INCONCLUSIVE,
     ERROR,
     WARN,
-    NOT_RUN
+    NOT_RUN,
+    NOT_OBSERVED
 }

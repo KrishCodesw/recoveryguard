@@ -48,6 +48,19 @@ class VerdictEngineDecisionTableTest {
     }
 
     @Test
+    void requiredRecoveryTransitionNotObservedHasItsOwnVerdict() {
+        VerdictResult result = VerdictEngine.decide(List.of(
+                check("capture-complete", Kind.EVIDENCE_GATE, true,
+                        Outcome.PASS, "investigation:1"),
+                check("recovery-transition", Kind.RECOVERY_PROOF, true,
+                        Outcome.NOT_OBSERVED, "timeline:cluster:1")));
+
+        assertEquals(Verdict.RECOVERY_NOT_OBSERVED, result.verdict());
+        assertEquals(List.of("recovery-transition"), result.notObservedCheckIds());
+        assertEquals(List.of(), result.inconclusiveCheckIds());
+    }
+
+    @Test
     void evidenceGatesAloneCannotValidateRecovery() {
         VerdictResult result = VerdictEngine.decide(List.of(
                 check("capture-complete", Kind.EVIDENCE_GATE, true, Outcome.PASS),

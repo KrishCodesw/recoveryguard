@@ -8,6 +8,7 @@ package com.recoveryguard.engine;
 public enum Verdict {
     RECOVERY_VALIDATED,
     RECOVERY_FAILURE,
+    RECOVERY_NOT_OBSERVED,
     INCONCLUSIVE,
     VALIDATION_ERROR
 }

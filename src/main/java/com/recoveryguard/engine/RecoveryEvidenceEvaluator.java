@@ -5,6 +5,7 @@ import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
+import com.recoveryguard.evidence.RecoverySignal;
 import com.recoveryguard.evidence.TimelineEntryType;
 
 import java.util.ArrayList;
@@ -140,11 +141,14 @@ public final class RecoveryEvidenceEvaluator {
                 investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
         CheckResult leaderInIsrCheck = evaluateFinalLeaderInIsr(
                 investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
+        CheckResult transitionObservedCheck = evaluateRecoveryTransitionObserved(
+                snapshots, timeline, snapshotRefs, metadataEvidenceUsable);
 
         List<CheckResult> results = new ArrayList<>(List.of(
                 captureCheck,
                 identityCheck,
                 coverageCheck,
+                transitionObservedCheck,
                 leaderPresentCheck,
                 leaderInIsrCheck));
 
@@ -153,6 +157,100 @@ public final class RecoveryEvidenceEvaluator {
                     .evaluate(expectedClusterId, recordEvidence));
         }
         return List.copyOf(results);
+    }
+
+    private static CheckResult evaluateRecoveryTransitionObserved(
+            List<ClusterMetadataSnapshot> snapshots,
+            RecoveryTimeline timeline,
+            List<String> snapshotRefs,
+            boolean metadataEvidenceUsable) {
+        List<String> refs = new ArrayList<>(snapshotRefs);
+        refs.add("timeline:cluster:" + timeline.clusterId());
+        timeline.entries().stream()
+                .filter(entry -> entry.type() != TimelineEntryType.SNAPSHOT)
+                .map(entry -> "timeline-entry:" + entry.sequence())
+                .forEach(refs::add);
+
+        if (!metadataEvidenceUsable) {
+            return new CheckResult(
+                    "RECOVERY_TRANSITION_OBSERVED",
+                    Kind.RECOVERY_PROOF,
+                    true,
+                    Outcome.INCONCLUSIVE,
+                    refs,
+                    List.of("The capture is incomplete or its evidence gates did not pass."));
+        }
+
+        if (hasObservedRecoveryTransition(snapshots, timeline)) {
+            return new CheckResult(
+                    "RECOVERY_TRANSITION_OBSERVED",
+                    Kind.RECOVERY_PROOF,
+                    true,
+                    Outcome.PASS,
+                    refs,
+                    List.of("A metadata transition was observed. Its cause is not established by metadata alone."));
+        }
+
+        return new CheckResult(
+                "RECOVERY_TRANSITION_OBSERVED",
+                Kind.RECOVERY_PROOF,
+                true,
+                Outcome.NOT_OBSERVED,
+                refs,
+                List.of("No broker return, leader transition, or replica return to ISR was observed. A failure that starts and ends between polls may be missed."));
+    }
+
+    private static boolean hasObservedRecoveryTransition(
+            List<ClusterMetadataSnapshot> snapshots,
+            RecoveryTimeline timeline) {
+        Map<Integer, Long> brokerUnavailableAt = new HashMap<>();
+        for (RecoveryTimelineEntry entry : timeline.entries()) {
+            if (entry.event() == null) {
+                continue;
+            }
+            RecoverySignal signal = entry.event().signal();
+            if (signal == RecoverySignal.BROKER_UNAVAILABLE) {
+                for (Integer brokerId : entry.event().affectedBrokerIds()) {
+                    brokerUnavailableAt.putIfAbsent(brokerId, entry.sequence());
+                }
+            } else if (signal == RecoverySignal.BROKER_AVAILABLE) {
+                for (Integer brokerId : entry.event().affectedBrokerIds()) {
+                    Long unavailableSequence = brokerUnavailableAt.get(brokerId);
+                    if (unavailableSequence != null && unavailableSequence < entry.sequence()) {
+                        return true;
+                    }
+                }
+            } else if (signal == RecoverySignal.LEADER_CHANGED) {
+                // A leader change is an observed partition transition. The final
+                // leader-in-ISR check separately validates the final metadata state.
+                return true;
+            }
+        }
+
+        Map<PartitionRef, Set<Integer>> removedFromIsr = new HashMap<>();
+        for (int index = 1; index < snapshots.size(); index++) {
+            ClusterMetadataSnapshot before = snapshots.get(index - 1);
+            ClusterMetadataSnapshot after = snapshots.get(index);
+            for (PartitionRef partition : before.partitions().keySet()) {
+                PartitionMetadataSnapshot current = after.partitions().get(partition);
+                if (current == null) {
+                    continue;
+                }
+                PartitionMetadataSnapshot previous = before.partitions().get(partition);
+                Set<Integer> removed = new java.util.HashSet<>(previous.isrIds());
+                removed.removeAll(current.isrIds());
+                removedFromIsr.computeIfAbsent(partition, ignored -> new java.util.HashSet<>())
+                        .addAll(removed);
+
+                Set<Integer> added = new java.util.HashSet<>(current.isrIds());
+                added.removeAll(previous.isrIds());
+                Set<Integer> previouslyRemoved = removedFromIsr.getOrDefault(partition, Set.of());
+                if (added.stream().anyMatch(previouslyRemoved::contains)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static CheckResult evaluateFinalLeaderPresence(

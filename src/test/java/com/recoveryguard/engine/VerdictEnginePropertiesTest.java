@@ -101,6 +101,15 @@ class VerdictEnginePropertiesTest {
     }
 
     @Test
+    void notObservedRecoveryTransitionHasAnExplicitVerdict() {
+        VerdictResult result = VerdictEngine.decide(List.of(
+                check("transition-not-observed", Kind.RECOVERY_PROOF, true,
+                        Outcome.NOT_OBSERVED, "timeline:cluster:1")));
+
+        assertEquals(Verdict.RECOVERY_NOT_OBSERVED, result.verdict());
+    }
+
+    @Test
     void recoveryFailureAndIntegrityFailureRemainSeparate() {
         VerdictResult result = VerdictEngine.decide(List.of(
                 check("recovery-failure", Kind.RECOVERY_PROOF, false,

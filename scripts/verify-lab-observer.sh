@@ -143,7 +143,7 @@ jq -e '
   and .observationCount == 3
   and .timelineEntryCount >= 3
   and .evidenceIntegrity == "VERIFIED"
-  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.verdict == "RECOVERY_NOT_OBSERVED"
   and .validation.dataIntegrityVerdict == "NOT_ASSESSED"
   and ([.validation.checkEvaluations[] | select(.checkId == "METADATA_FINAL_LEADER_IN_ISR" and .outcome == "PASS")] | length) == 1
   and .recordsRead == false
@@ -151,6 +151,15 @@ jq -e '
   and .offsetsCommitted == false
   and .kafkaStateChanged == false
   and (.timeline | length) == .timelineEntryCount
+' "$capture_dir/report.json" >/dev/null
+
+# Healthy snapshots do not prove that a recovery transition was observed.
+jq -e '
+  .validation.verdict == "RECOVERY_NOT_OBSERVED"
+  and ([.validation.checkEvaluations[] |
+       select(.checkId == "RECOVERY_TRANSITION_OBSERVED"
+              and .outcome == "NOT_OBSERVED")] | length) == 1
+  and (.notObservedCheckIds | index("RECOVERY_TRANSITION_OBSERVED")) != null
 ' "$capture_dir/report.json" >/dev/null
 
 echo "Recovery capture, SQLite persistence, integrity verification, and report checks passed."
@@ -265,6 +274,8 @@ jq -e '
   and .validation.dataIntegrityVerdict == "NOT_ASSESSED"
   and ([.validation.checkEvaluations[] | select(.checkId == "METADATA_FINAL_LEADER_IN_ISR" and .outcome == "PASS")] | length) == 1
   and ([.timeline[] | select(.signal == "LEADER_CHANGED")] | length) >= 1
+  and ([.validation.checkEvaluations[] |
+       select(.checkId == "RECOVERY_TRANSITION_OBSERVED" and .outcome == "PASS")] | length) == 1
 ' "$capture_dir/failure.json" >/dev/null
 
 echo "Repeatability and controlled leader-failure observation checks passed."
@@ -293,7 +304,7 @@ mvn --batch-mode --no-transfer-progress -q \
 
 jq -e '
   .schemaVersion == 2
-  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.verdict == "RECOVERY_NOT_OBSERVED"
   and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
   and ([.validation.checkEvaluations[] | select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED" and .outcome == "PASS")] | length) == 1
   and .recordsRead == false
@@ -344,7 +355,7 @@ for attempt in 1 2 3 4 5; do
     .schemaVersion == 2
     and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
-    and .validation.verdict == "RECOVERY_VALIDATED"
+    and .validation.verdict == "RECOVERY_NOT_OBSERVED"
     and .validation.dataIntegrityVerdict == "INCONCLUSIVE"
     and ([.validation.checkEvaluations[] |
          select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED"
@@ -422,6 +433,8 @@ jq -e '
   and (.detectedSignalCounts.BROKER_UNAVAILABLE // 0) >= 1
   and (.detectedSignalCounts.BROKER_AVAILABLE // 0) >= 1
   and (.detectedSignalCounts.ISR_CHANGED // 0) >= 1
+  and ([.validation.checkEvaluations[] |
+       select(.checkId == "RECOVERY_TRANSITION_OBSERVED" and .outcome == "PASS")] | length) == 1
   and .recordsRead == false
   and .consumerGroupJoined == false
   and .offsetsCommitted == false
@@ -441,7 +454,7 @@ jq -e '
   .schemaVersion == 2
   and .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
-  and .validation.verdict == "RECOVERY_VALIDATED"
+  and .validation.verdict == "RECOVERY_NOT_OBSERVED"
   and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
   and ([.validation.checkEvaluations[] |
        select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED"

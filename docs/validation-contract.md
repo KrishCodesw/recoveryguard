@@ -202,4 +202,4 @@ The Lab records repeated or conflicting producer outcome events as contradictory
 | `RECOVERY_FAILURE` verdict selection from a proven recovery check | Implemented |
 | Public API and production validation profile | Not finalized |
 
-A metadata recovery verdict does not prove record integrity. The record-integrity evaluator accepts a separate evidence bundle. It returns an inconclusive check when producer outcomes are unknown or readback coverage is incomplete.
+A metadata recovery verdict does not prove record integrity. The record-integrity evaluator accepts a separate evidence bundle. It returns an inconclusive check when producer outcomes are unknown or readback coverage is incomplete. A complete metadata capture with no observed broker return, leader transition, or replica return to ISR reports `RECOVERY_NOT_OBSERVED`; an incomplete capture remains `INCONCLUSIVE`.

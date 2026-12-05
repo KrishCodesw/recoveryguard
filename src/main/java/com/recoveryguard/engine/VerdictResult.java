@@ -22,6 +22,7 @@ public record VerdictResult(
         List<String> provenIntegrityViolationCheckIds,
         List<String> errorCheckIds,
         List<String> inconclusiveCheckIds,
+        List<String> notObservedCheckIds,
         List<String> limitations,
         List<CheckEvaluation> checkEvaluations) {
 
@@ -44,6 +45,7 @@ public record VerdictResult(
         provenIntegrityViolationCheckIds = List.copyOf(provenIntegrityViolationCheckIds);
         errorCheckIds = List.copyOf(errorCheckIds);
         inconclusiveCheckIds = List.copyOf(inconclusiveCheckIds);
+        notObservedCheckIds = List.copyOf(notObservedCheckIds);
         limitations = List.copyOf(limitations);
         checkEvaluations = List.copyOf(checkEvaluations);
 

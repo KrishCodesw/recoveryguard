@@ -5,6 +5,7 @@ import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
+import com.recoveryguard.evidence.RecoveryTimelineReconstructor;
 import com.recoveryguard.evidence.TimelineEntryType;
 import com.recoveryguard.evidence.TimelineOrderingConfidence;
 import org.junit.jupiter.api.Test;
@@ -25,16 +26,40 @@ class RecoveryEvidenceEvaluatorTest {
     private static final Instant FINAL_AT = Instant.parse("2026-12-01T10:00:01Z");
 
     @Test
-    void healthyFinalMetadataProducesRecoveryValidatedWithoutIntegrityClaim() {
+    void healthyFinalMetadataWithoutAnObservedTransitionIsNotReportedAsRecovered() {
         List<ClusterMetadataSnapshot> snapshots = snapshots(
                 CLUSTER_ID,
                 new PartitionMetadataSnapshot(1, Set.of(1, 2, 3), Set.of(1, 2, 3)));
         VerdictResult result = decide(snapshots, timeline(CLUSTER_ID, snapshots), true, 2, CLUSTER_ID);
 
-        assertEquals(Verdict.RECOVERY_VALIDATED, result.verdict());
+        assertEquals(Verdict.RECOVERY_NOT_OBSERVED, result.verdict());
         assertEquals(DataIntegrityVerdict.NOT_ASSESSED, result.dataIntegrityVerdict());
+        assertEquals(Outcome.NOT_OBSERVED, check(result, "RECOVERY_TRANSITION_OBSERVED").outcome());
         assertEquals(Outcome.PASS, check(result, "METADATA_FINAL_LEADER_PRESENT").outcome());
         assertEquals(Outcome.PASS, check(result, "METADATA_FINAL_LEADER_IN_ISR").outcome());
+    }
+
+    @Test
+    void observedBrokerOutageAndReturnCanValidateRecovery() {
+        List<ClusterMetadataSnapshot> snapshots = List.of(
+                new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT,
+                        Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 2, 3), Set.of(1, 2, 3)))),
+                new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT.plusSeconds(1),
+                        Set.of(1, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 2, 3), Set.of(1, 3)))),
+                new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT.plusSeconds(2),
+                        Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 2, 3), Set.of(1, 2, 3)))));
+        RecoveryTimeline timeline = new RecoveryTimelineReconstructor().reconstruct(snapshots);
+        VerdictResult result = decide(snapshots, timeline, true, 3, CLUSTER_ID);
+
+        assertEquals(Verdict.RECOVERY_VALIDATED, result.verdict());
+        assertEquals(Outcome.PASS, check(result, "RECOVERY_TRANSITION_OBSERVED").outcome());
+        assertEquals(List.of(), result.notObservedCheckIds());
     }
 
     @Test
@@ -133,7 +158,7 @@ class RecoveryEvidenceEvaluatorTest {
                 recordEvidence);
         VerdictResult result = VerdictEngine.decide(checks);
 
-        assertEquals(Verdict.RECOVERY_VALIDATED, result.verdict());
+        assertEquals(Verdict.RECOVERY_NOT_OBSERVED, result.verdict());
         assertEquals(DataIntegrityVerdict.DATA_INTEGRITY_VALIDATED,
                 result.dataIntegrityVerdict());
         assertEquals(Outcome.PASS,

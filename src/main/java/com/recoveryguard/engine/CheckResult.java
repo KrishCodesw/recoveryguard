@@ -33,6 +33,10 @@ public record CheckResult(
         if (kind == Kind.ADVISORY && required) {
             throw new IllegalArgumentException("ADVISORY checks must be optional");
         }
+        if (outcome == Outcome.NOT_OBSERVED && kind != Kind.RECOVERY_PROOF) {
+            throw new IllegalArgumentException(
+                    "NOT_OBSERVED is valid only for RECOVERY_PROOF checks");
+        }
         if (outcome == Outcome.WARN && (kind != Kind.ADVISORY || required)) {
             throw new IllegalArgumentException("WARN is reserved for optional ADVISORY checks");
         }
