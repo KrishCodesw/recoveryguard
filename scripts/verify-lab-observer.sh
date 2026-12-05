@@ -487,18 +487,22 @@ echo "RG-01 Product check passed: follower outage observed, ISR restored, and in
 # the follower selected for this run. Remove those topics before the first sparse
 # capture so unrelated leader changes cannot contaminate the observation window.
 delete_lab_topic() {
-  local topic="$1"
+  local topic="$1" topics
   (
     cd "$lab_dir"
     MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
       --bootstrap-server kafka-1:19092 --delete --topic "$topic"
   )
   for attempt in {1..40}; do
-    if ! (
+    if ! topics="$(
       cd "$lab_dir"
       MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
         --bootstrap-server kafka-1:19092 --list
-    ) | grep -Fxq "$topic"; then
+    )"; then
+      echo "Cannot check topic deletion: $topic" >&2
+      return 1
+    fi
+    if ! grep -Fxq "$topic" <<< "$topics"; then
       return 0
     fi
     sleep 0.5
