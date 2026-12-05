@@ -6,7 +6,7 @@ RecoveryGuard is a read-only system for collecting Kafka metadata around recover
 
 Kafka can restore service after a failure. Service restoration alone does not prove that acknowledged writes were preserved. RecoveryGuard is designed to make the available evidence, validation scope, and remaining uncertainty explicit.
 
-> **Development status:** Active engineering. The repository contains Kafka Admin API observation, bounded metadata capture, recovery change detection, timeline reconstruction, SQLite evidence persistence, evidence hash verification, and a deterministic VerdictEngine prototype. It is not a production-ready release. Three VerdictEngine decisions remain open.
+> **Development status:** Active engineering prototype. The repository contains Kafka Admin API observation, bounded metadata capture, recovery change detection, timeline reconstruction, SQLite evidence persistence, evidence hash verification, and a deterministic VerdictEngine. RG-06 and RG-01 Lab evidence integration are implemented. The current product is not a production-ready release: the RG-01 end-to-end workflow is not yet green, the public report/API contract is not final, and advanced Kafka evidence sources and topologies remain incomplete.
 
 ## Capabilities implemented
 
