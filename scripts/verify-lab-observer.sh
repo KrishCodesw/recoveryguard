@@ -102,7 +102,7 @@ capture_dir="$(mktemp -d)"
 # The Lab CLI requires its output directory to exist before run creation.
 mkdir -p "$capture_dir/lab-runs"
 failure_topic=""
-rg06_topic=""
+rg06_topics=()
 rg01_topic=""
 cleanup_integration() {
   local exit_code=$?
@@ -112,12 +112,12 @@ cleanup_integration() {
       --bootstrap-server kafka-1:19092 \
       --delete --topic "$failure_topic") >/dev/null 2>&1 || true
   fi
-  if [[ -n "$rg06_topic" ]]; then
+  for topic in "${rg06_topics[@]}"; do
     (cd "$lab_dir" && MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 \
       /opt/kafka/bin/kafka-topics.sh \
       --bootstrap-server kafka-1:19092 \
-      --delete --topic "$rg06_topic") >/dev/null 2>&1 || true
-  fi
+      --delete --topic "$topic") >/dev/null 2>&1 || true
+  done
   if [[ -n "$rg01_topic" ]]; then
     (cd "$lab_dir" && MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 \
       /opt/kafka/bin/kafka-topics.sh \
@@ -304,49 +304,66 @@ jq -e '
 
 echo "Independent record-integrity evidence was evaluated without product record reads."
 
-# RG-06: Kafka stores a record, but the producer does not receive its acknowledgement.
-# The Lab uses a separate FAULT listener and Toxiproxy. Product capture continues to
-# use the normal listener and receives only the exported independent evidence bundle.
-rg06_run="observer-integration-rg06-$(date -u +%Y%m%dT%H%M%SZ)-${BASHPID}-${RANDOM}"
-rg06_topic="recoveryguard-observer-${rg06_run}"
-rg06_output="$capture_dir/rg06"
-mkdir -p "$rg06_output"
+# RG-06: repeat producer acknowledgement uncertainty five times.
+# Each Lab run owns a unique topic and ledger. Product evaluates every separate bundle.
+for attempt in 1 2 3 4 5; do
+  rg06_run="observer-integration-rg06-${GITHUB_RUN_ID:-local}-${BASHPID}-${RANDOM}-${attempt}"
+  rg06_topic="recoveryguard-observer-${rg06_run}"
+  rg06_topics+=("$rg06_topic")
+  rg06_output="$capture_dir/rg06/$attempt"
+  mkdir -p "$rg06_output"
 
-(
-  cd "$lab_dir"
-  bash scripts/rg-06-ack-uncertainty.sh "$rg06_run" "$rg06_topic" "$rg06_output"
-)
+  (
+    cd "$lab_dir"
+    bash scripts/rg-06-ack-uncertainty.sh "$rg06_run" "$rg06_topic" "$rg06_output"
+  )
 
-rg06_evidence="$rg06_output/reports/$rg06_run-evidence.json"
-test -s "$rg06_evidence"
+  rg06_evidence="$rg06_output/reports/$rg06_run-evidence.json"
+  rg06_lab_report="$rg06_output/reports/$rg06_run-verification.json"
+  test -s "$rg06_evidence"
+  test -s "$rg06_lab_report"
 
-mvn --batch-mode --no-transfer-progress -q \
-  -DskipTests exec:java \
-  -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06.db --report ${capture_dir}/rg06-report.json --record-evidence ${rg06_evidence}"
+  jq -e '
+    .status == "INCONCLUSIVE"
+    and .scanComplete == true
+    and .confirmedWrites == 1
+    and .preservedWrites == 1
+    and .missingConfirmedWrites == 0
+    and .unknownOutcomesFound == 1
+    and .unknownOutcomesMissing == 0
+    and .contradictoryProducerOutcomes == 0
+  ' "$rg06_lab_report" >/dev/null
 
-jq -e '
-  .schemaVersion == 2
-  and .status == "COMPLETED"
-  and .evidenceIntegrity == "VERIFIED"
-  and .validation.verdict == "RECOVERY_VALIDATED"
-  and .validation.dataIntegrityVerdict == "INCONCLUSIVE"
-  and ([.validation.checkEvaluations[] |
-       select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED"
-              and .outcome == "INCONCLUSIVE")] | length) == 1
-  and ([.validation.checkEvaluations[] |
-       select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED") |
-       .evidenceRefs[]? | select(startswith("record:"))] | length) >= 1
-  and ([.validation.checkEvaluations[] |
-       select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED") |
-       .limitations[]? | select(contains("Unknown producer outcomes"))] | length) >= 1
-  and .recordsRead == false
-  and .consumerGroupJoined == false
-  and .offsetsCommitted == false
-  and .kafkaStateChanged == false
-' "$capture_dir/rg06-report.json" >/dev/null
+  product_report="$capture_dir/rg06-$attempt-report.json"
+  mvn --batch-mode --no-transfer-progress -q \
+    -DskipTests exec:java \
+    -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
+    "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence}"
 
-echo "RG-06 Product check passed: recovery validated; data integrity remains inconclusive for the unknown acknowledgement."
+  jq -e '
+    .schemaVersion == 2
+    and .status == "COMPLETED"
+    and .evidenceIntegrity == "VERIFIED"
+    and .validation.verdict == "RECOVERY_VALIDATED"
+    and .validation.dataIntegrityVerdict == "INCONCLUSIVE"
+    and ([.validation.checkEvaluations[] |
+         select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED"
+                and .outcome == "INCONCLUSIVE")] | length) == 1
+    and ([.validation.checkEvaluations[] |
+         select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED") |
+         .evidenceRefs[]? | select(startswith("record:"))] | length) >= 1
+    and ([.validation.checkEvaluations[] |
+         select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED") |
+         .limitations[]? | select(contains("Unknown producer outcomes"))] | length) >= 1
+    and .recordsRead == false
+    and .consumerGroupJoined == false
+    and .offsetsCommitted == false
+    and .kafkaStateChanged == false
+  ' "$product_report" >/dev/null
+
+  echo "RG-06 Product check ${attempt}/5 passed: Lab and Product both classify the unknown acknowledgement as INCONCLUSIVE."
+done
+echo "All five RG-06 runs were independently verified and evaluated by Product."
 
  
 # RG-01: observe a follower outage and recovery while the Lab keeps producing.
