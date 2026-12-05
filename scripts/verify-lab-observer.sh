@@ -483,6 +483,36 @@ jq -e '
 
 echo "RG-01 Product check passed: follower outage observed, ISR restored, and independent record evidence validated."
 
+# RG-08 observes cluster-wide metadata. Earlier scenario topics can have leaders on
+# the follower selected for this run. Remove those topics before the first sparse
+# capture so unrelated leader changes cannot contaminate the observation window.
+delete_lab_topic() {
+  local topic="$1"
+  (
+    cd "$lab_dir"
+    MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+      --bootstrap-server kafka-1:19092 --delete --topic "$topic"
+  )
+  for attempt in {1..40}; do
+    if ! (
+      cd "$lab_dir"
+      MSYS_NO_PATHCONV=1 docker compose exec -T kafka-1 /opt/kafka/bin/kafka-topics.sh \
+        --bootstrap-server kafka-1:19092 --list
+    ) | grep -Fxq "$topic"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "Topic deletion did not complete: $topic" >&2
+  return 1
+}
+
+echo "Isolating RG-08 from topics created by earlier scenarios."
+delete_lab_topic "recoveryguard-observer-check"
+if [[ -n "$failure_topic" ]]; then delete_lab_topic "$failure_topic"; fi
+for topic in "${rg06_topics[@]}"; do delete_lab_topic "$topic"; done
+if [[ -n "$rg01_topic" ]]; then delete_lab_topic "$rg01_topic"; fi
+
 # RG-08: create a short follower outage entirely between two Product snapshots.
 for attempt in 1 2 3 4 5; do
   rg08_run="observer-integration-rg08-${GITHUB_RUN_ID:-local}-${BASHPID}-${RANDOM}-${attempt}"
@@ -575,6 +605,7 @@ for attempt in 1 2 3 4 5; do
   ' "$rg08_report" >/dev/null
 
   echo "RG-08 Product check $attempt/5 passed: Lab saw ISR 3->2->3; Product saw no transition between sparse snapshots."
+  delete_lab_topic "$rg08_topic"
 done
 echo "All five RG-08 Lab/Product comparisons passed."
 
