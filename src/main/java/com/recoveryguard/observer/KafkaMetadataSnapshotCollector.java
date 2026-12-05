@@ -94,6 +94,15 @@ public final class KafkaMetadataSnapshotCollector {
         }
     }
 
+    private static Set<Integer> nodeIds(Collection<Node> nodes) {
+        if (nodes == null) {
+            return Set.of();
+        }
+        return nodes.stream()
+                .map(Node::id)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+    }
+
     static ClusterMetadataSnapshot toSnapshot(
             String clusterId,
             Instant observedAt,
@@ -128,21 +137,13 @@ public final class KafkaMetadataSnapshotCollector {
                         throw new IllegalArgumentException("topic description cannot be null");
                     }
                     for (TopicPartitionInfo partition : topic.partitions()) {
-                        Set<Integer> replicas = partition.replicas().stream()
-                                .map(Node::id)
-                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-                        Set<Integer> isr = partition.isr().stream()
-                                .map(Node::id)
-                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+                        Set<Integer> replicas = nodeIds(partition.replicas());
+                        Set<Integer> isr = nodeIds(partition.isr());
                         Integer leaderId = partition.leader() == null
                                 ? null
                                 : partition.leader().id();
-                        Set<Integer> eligibleLeaderReplicas = partition.elr().stream()
-                                .map(Node::id)
-                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
-                        Set<Integer> lastKnownEligibleLeaderReplicas = partition.lastKnownElr().stream()
-                                .map(Node::id)
-                                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+                        Set<Integer> eligibleLeaderReplicas = nodeIds(partition.elr());
+                        Set<Integer> lastKnownEligibleLeaderReplicas = nodeIds(partition.lastKnownElr());
 
                         PartitionRef reference = new PartitionRef(topic.name(), partition.partition());
                         PartitionMetadataSnapshot metadata = new PartitionMetadataSnapshot(

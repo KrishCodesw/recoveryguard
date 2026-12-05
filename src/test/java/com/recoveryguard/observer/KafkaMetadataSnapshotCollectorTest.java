@@ -63,6 +63,10 @@ class KafkaMetadataSnapshotCollectorTest {
                 "cluster-1", observedAt, List.of(broker1, broker2), Map.of("orders", topic));
 
         assertNull(snapshot.partitions().get(new PartitionRef("orders", 0)).leaderId());
+        assertTrue(snapshot.partitions().get(new PartitionRef("orders", 0))
+                .eligibleLeaderReplicaIds().isEmpty());
+        assertTrue(snapshot.partitions().get(new PartitionRef("orders", 0))
+                .lastKnownEligibleLeaderReplicaIds().isEmpty());
     }
 
     @Test
@@ -80,6 +84,8 @@ class KafkaMetadataSnapshotCollectorTest {
         assertEquals(Set.of(1, 2), snapshot.brokerIds());
         assertEquals(Set.of(1, 2, 3),
                 snapshot.partitions().get(new PartitionRef("orders", 0)).replicaIds());
+        assertTrue(snapshot.partitions().get(new PartitionRef("orders", 0))
+                .eligibleLeaderReplicaIds().isEmpty());
     }
 
     @Test
