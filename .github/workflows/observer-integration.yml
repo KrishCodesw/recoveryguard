@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: observer-integration-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   observer-integration:
@@ -32,8 +32,8 @@ jobs:
         with:
           repository: KrishCodesw/recoveryguard-lab
           # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
-          # runner plus independent record-evidence export.
-          ref: 6349e5f1f0075e76c609b3a80a19f4bd4f2ce440
+          # runner plus independent record-evidence export and the Admin API controller preflight.
+          ref: c4d81bd575a14448a241f2661f05350f8427b6a1
           path: .ci/recoveryguard-lab
           persist-credentials: false
 

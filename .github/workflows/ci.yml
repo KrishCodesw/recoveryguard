@@ -1,6 +1,9 @@
 name: Maven CI
 
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -11,7 +14,7 @@ permissions:
 
 concurrency:
   group: maven-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -29,4 +32,4 @@ jobs:
           cache: maven
 
       - name: Run Maven tests
-        run: mvn --batch-mode --no-transfer-progress test
+        run: mvn --batch-mode --no-transfer-progress clean verify
