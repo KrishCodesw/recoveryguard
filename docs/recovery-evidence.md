@@ -11,17 +11,23 @@ The current evidence model describes Kafka metadata. It does not prove record-le
 
 ## 2. Metadata snapshot
 
-A cluster snapshot records the Kafka cluster ID, observation timestamp, broker IDs returned by Kafka, and partition metadata keyed by topic and partition.
+A cluster snapshot records the Kafka cluster ID, observation timestamp, broker IDs returned by Kafka, broker rack labels when Kafka reports them, and partition metadata keyed by topic and partition.
 
 Each partition entry records:
 
 - leader broker ID, or no leader;
-- assigned replica broker IDs; and
-- in-sync replica (ISR) broker IDs.
+- assigned replica broker IDs;
+- in-sync replica (ISR) broker IDs;
+- Eligible Leader Replica (ELR) candidate broker IDs; and
+- last-known ELR candidate broker IDs.
 
-The snapshot model is immutable. The ISR set must be a subset of the assigned replica set. A leader, when present, must be one of the assigned replicas.
+The snapshot also stores `DescribeFeatures` evidence. This includes supported feature ranges for the selected source broker, finalized feature ranges for the cluster, the source broker ID, the observation time, the finalized feature epoch, and a collection status.
 
-A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions.
+The `FeatureMetadataEvidence` status is `COLLECTED`, `UNAVAILABLE`, or `ERROR`. A missing ELR entry is `NOT_REPORTED`; it is not proof that ELR is disabled. A supported ELR version without a finalized ELR level is `SUPPORTED_NOT_FINALIZED`. A positive finalized level is recorded as `ENABLED`.
+
+The snapshot model is immutable. The ISR set, ELR candidate sets, and last-known ELR candidate sets must be subsets of the assigned replica set. A leader, when present, must be one of the assigned replicas. Broker rack labels are recorded only for brokers whose metadata includes a non-empty rack value.
+
+A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range and epoch are cluster-level evidence.
 
 ## 3. Change detection
 

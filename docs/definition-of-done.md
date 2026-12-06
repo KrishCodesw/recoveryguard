@@ -130,10 +130,12 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [ ] Replica reassignment state and progress.
 - [ ] Replica lag or catch-up progress.
 - [ ] Offline log directories and log-directory replica state.
-- [ ] Eligible Leader Replica candidates and relevant ELR state.
+- [x] Collect partition ELR and last-known ELR candidate IDs, plus broker-supported and cluster-finalized feature levels through Kafka `DescribeFeatures`.
+- [ ] Validate ELR-aware leader recovery and candidate eligibility in a controlled RG-05 experiment.
 - [ ] KRaft quorum status, leader, voters, and metadata high-watermark/lag evidence.
-- [ ] Rack and failure-domain mapping.
-- [ ] Observation gaps, stale intervals, and source-level collection failures.
+- [x] Capture broker rack labels returned by Kafka metadata.
+- [ ] Map rack labels to verified independent failure domains for an availability-zone claim.
+- [ ] Observation gaps, stale intervals, and source-level collection failures outside the tested RG-08 path.
 - [ ] Transaction coordinator and transaction-state evidence required by RG-09.
 
 ### Runtime behaviour
@@ -277,50 +279,52 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 **Project-owner workflow note:** The current project instruction is to commit approved work directly to `main` and not create pull requests. This is an explicit project-owner exception to the repositories' current contribution text. Update the contribution guidance before treating that workflow as a permanent repository policy.
 
-## 14. Current audit baseline — 2026-12-05
+## 14. Current audit baseline — 2026-12-06
 
-This section records evidence found on the current `main` branches. It is not a claim that the project is complete.
+This section records evidence on the current `main` branches. It is not a claim that the project is complete.
 
 ### Product repository
 
 - [x] Product and Lab are separate repositories.
-- [x] Product uses Kafka Admin APIs for broker, topic, partition, leader, replica, and ISR metadata.
+- [x] Product uses Kafka Admin APIs for cluster, broker, topic, partition, leader, replica, and ISR metadata.
+- [x] Product collects broker rack labels and partition ELR/last-known ELR candidate IDs.
+- [x] Product collects Kafka supported feature ranges, finalized feature ranges, source broker ID, and finalized feature epoch through `DescribeFeatures`.
+- [x] Product persists the extended snapshot data in SQLite evidence schema version 3. Older snapshots without these fields are read as unavailable, not as ELR-disabled.
 - [x] Product has bounded capture, timeline reconstruction, SQLite persistence, stored-evidence hash checks, and a deterministic internal VerdictEngine.
-- [x] Product documentation states the metadata and record-integrity limits.
-- [x] Product has a Kafka 4.4.0 combined broker/controller integration profile.
-- [x] Product Maven CI passed on commit `8e1c41e0` in run [47520078819](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078819).
-- [ ] Product Observer integration is not yet green on the current `main` commit. Run [47520078793](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078793) was queued at the time of this audit.
+- [x] Product Maven CI passed 106 tests on commit `cd4448e2` in run [47523018489](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018489).
+- [x] Product Observer integration passed on commit `cd4448e2` in run [47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475). It covered RG-00, RG-01, five RG-06 evaluations, and five RG-08 comparisons.
+- [ ] Detailed ELR and rack snapshot values are not yet exposed as a stable public report/API contract. The current extended evidence is persisted in SQLite.
+- [ ] RG-05 ELR-aware leader recovery is not validated. Metadata collection alone does not prove election behaviour.
 - [ ] Public report/API contract is not final.
-- [ ] Advanced metadata evidence sources are incomplete.
 - [ ] Production security and deployment controls are not complete.
 
 ### Lab repository
 
-- [x] Three-broker Kafka 4.4.0 combined KRaft Compose profile exists.
+- [x] Three-broker Kafka 4.4.0 combined KRaft profile exists for RG-00, RG-01, RG-06, and RG-08.
 - [x] Independent acknowledgement ledger and record verifier exist.
 - [x] RG-00 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved.
 - [x] RG-01 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved.
 - [x] RG-06 passed five isolated Lab repetitions. Each run preserved one confirmed write and found one unknown outcome.
-- [x] RG-08 passed five isolated Lab repetitions. Each run preserved 15,000 confirmed writes. The high-frequency monitor observed ISR 3→2→3 while the sparse endpoint states were equal.
-- [ ] RG-02 requires a six-broker reassignment profile and a second broker failure during active reassignment.
+- [x] RG-08 passed five isolated Lab repetitions in run [47522454251](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251). The total workload was 75,000 confirmed writes, all preserved. The Lab monitor observed ISR 3→2→3 inside the sparse observation gap.
+- [x] A separate RG-02 profile exists with three dedicated controllers and six broker-only nodes.
+- [ ] RG-02 reassignment and second-broker-failure acceptance is pending. The current workflow is [47611823455](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455); do not mark the scenario complete until all three repetitions and their independent verifiers pass.
 - [ ] RG-03 requires separate metadata and broker-data storage plus controlled disk/volume failure tests.
-- [ ] RG-04 requires at least three dedicated controllers and three broker-only nodes.
-- [ ] RG-05 requires a preflight and direct evidence of actual ELR state and leader eligibility.
-- [ ] RG-07 requires independent physical or cloud failure domains. Local rack labels and container shutdowns are not sufficient.
+- [ ] RG-04 requires a controlled controller-quorum loss and a broker failure during that outage. The dedicated-controller topology exists in the RG-02 profile but RG-04 is not implemented.
+- [ ] RG-05 requires an ELR capability preflight, an actual multi-failure ELR recovery sequence, and independent record verification.
+- [ ] RG-07 requires independent physical or cloud failure domains. Local rack labels are not an availability-zone test.
 - [ ] RG-09 requires transactional workloads, coordinator failure, transaction-state recovery, and `read_committed` verification.
 - [ ] RG-01 CI uses a 10,000-record workload. It does not prove the host-specific high-load measurements in the scenario specification.
-- [ ] RG-08 Product integration remains pending.
 
 ### Current CI results
 
-- Product Maven CI run [47520078819](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078819): passed.
-- Product Observer integration run [47520078793](https://github.com/KrishCodesw/recoveryguard/actions/runs/47520078793): queued at the time of this audit.
-- Previous Product integration run [47519218656](https://github.com/KrishCodesw/recoveryguard/actions/runs/47519218656): unit tests, five RG-06 Product evaluations, and one RG-01 Product check passed. The overall run failed at RG-08 because earlier scenario topics remained in the cluster and produced unrelated leader transitions in the Product report.
-- Lab RG-00 run [47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490): passed three repetitions.
-- Lab RG-01 run [47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505): passed three repetitions.
-- Lab RG-06 run [47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412): passed five repetitions with the expected `INCONCLUSIVE` verdict.
-- Lab RG-08 run [47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838): passed five repetitions. Evidence is in artifact `rg08-evidence-47519668838-1`.
-- The Product RG-08 runner now deletes earlier scenario topics before the sparse observation campaign, checks cleanup, and removes each test topic after comparison. The Product integration workflow pins Lab commit `831606c2`.
+- Product Maven CI [47523018489](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018489): passed 106 tests.
+- Product Observer integration [47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475): passed. RG-06 passed five Product evaluations; RG-08 passed five Lab/Product comparisons.
+- Lab RG-00 [47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490): passed three repetitions.
+- Lab RG-01 [47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505): passed three repetitions.
+- Lab RG-06 [47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412): passed five repetitions with the expected `INCONCLUSIVE` verdict.
+- Lab RG-08 [47522454251](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251): passed five repetitions.
+- Lab RG-02 [47611823455](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455): running the three isolated reassignment repetitions after a runner fix. It has not passed yet.
+
 
 ## 15. Final acceptance campaign
 

@@ -52,7 +52,17 @@ mvn --batch-mode --no-transfer-progress exec:java \
 
 ### Metadata snapshot
 
-`MetadataSnapshotMain` collects cluster identity, observation timestamp, broker IDs, partition leaders, assigned replicas, and ISR membership.
+`MetadataSnapshotMain` prints cluster identity, observation timestamp, broker IDs, partition leaders, assigned replicas, and ISR membership.
+
+The underlying immutable snapshot also stores extended metadata for bounded capture:
+
+- broker rack labels when Kafka returns a non-empty rack value;
+- ELR and last-known ELR candidate IDs for each partition;
+- broker-supported feature ranges from Kafka `DescribeFeatures`;
+- cluster-finalized feature ranges and finalized feature epoch; and
+- source broker, collection status, and any feature-collection error.
+
+The supported range is tied to the selected source broker. The finalized range is cluster-level evidence. A missing ELR entry is reported as `NOT_REPORTED`, not as proof that ELR is disabled. These extended fields are persisted in SQLite. The current line-oriented `MetadataSnapshotMain` output and high-level JSON report do not expose the complete extended snapshot.
 
 ```bash
 mvn --batch-mode --no-transfer-progress exec:java \

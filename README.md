@@ -6,7 +6,7 @@ RecoveryGuard is a read-only system for collecting Kafka metadata around recover
 
 Kafka can restore service after a failure. Service restoration alone does not prove that acknowledged writes were preserved. RecoveryGuard is designed to make the available evidence, validation scope, and remaining uncertainty explicit.
 
-> **Development status (2026-12-05):** Active engineering prototype. Product CI passes 103 unit tests. The Observer integration passes against the Lab Kafka 4.4.0 cluster. It validates RG-00 leader failure, RG-01 follower recovery, and RG-06 acknowledgement uncertainty. The integration evaluates five isolated RG-06 evidence bundles. Product and Lab both return `INCONCLUSIVE` for each unknown acknowledgement. Product is not production ready. Advanced Kafka metadata sources, RG-02 through RG-05 and RG-07 through RG-09, security profiles, public API, and release packaging remain incomplete.
+> **Development status (2026-12-06):** Active engineering prototype. Product Maven CI passes 106 tests. The Observer integration passes against the Lab Kafka 4.4.0 cluster. It validates RG-00, RG-01, five RG-06 acknowledgement-uncertainty runs, and five RG-08 observation-gap comparisons. The Product also persists broker rack labels, ELR candidate metadata, and Kafka supported/finalized feature levels in evidence schema version 3. Product is not production ready. RG-02 is under validation on a separate six-broker, three-controller Lab profile. RG-03, RG-04, the RG-05 recovery scenario, RG-07, and RG-09 remain open. Security profiles, public API, and release packaging remain incomplete.
 
 
 ##  Verified experiment milestone
@@ -15,22 +15,27 @@ Lab and Product CI provide the following evidence on 2026-12-05:
 
 | Scenario | Lab result | Product result |
 |---|---|---|
-| RG-00 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; no reported mismatch | Controlled leader-failure observation and separate record-evidence evaluation passed in Product integration |
-| RG-01 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; ISR returned to 3 | Follower outage, ISR change, recovery, and independent record-evidence evaluation passed in Product integration |
+| RG-00 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; no reported mismatch | Controlled leader-failure observation and separate record-evidence evaluation passed |
+| RG-01 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; ISR returned to 3 | Follower outage, ISR change, recovery, and independent record-evidence evaluation passed |
 | RG-06 | 5 isolated runs; each preserved one confirmed write and found one unknown outcome; Lab verdict `INCONCLUSIVE` | Product evaluated all 5 bundles and returned data-integrity `INCONCLUSIVE` for each |
+| RG-08 | 5 isolated runs; 75,000 confirmed writes and 75,000 preserved writes; the Lab monitor saw ISR 3→2→3 inside the observation gap | All 5 Product comparisons passed. Product saw no transition in the sparse samples, as expected |
 
-These results apply to the three-node combined broker/controller KRaft profile using Apache Kafka 4.4.0. They do not prove dedicated-controller, storage-replacement, reassignment, ELR, availability-zone, observation-gap, or transaction recovery.
+RG-00, RG-01, RG-06, and RG-08 use the three-node combined broker/controller KRaft profile with Apache Kafka 4.4.0. RG-02 uses a separate topology with three dedicated controllers and six broker-only nodes. Its current workflow is still under validation. These results do not prove storage replacement, ELR-aware election, real availability-zone failure, or transaction recovery.
 
 Workflow records:
-- [Product integration with five RG-06 evaluations](https://github.com/KrishCodesw/recoveryguard/actions/runs/47516360411)
-- [Product unit CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/47516360535)
+- [Product Observer integration — 5 RG-06 and 5 RG-08 comparisons](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475)
+- [Product Maven CI — 106 tests](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018489)
 - [Lab RG-00 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490)
 - [Lab RG-01 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)
 - [Lab RG-06 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)
+- [Lab RG-08 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251)
+- [Lab RG-02 validation run](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455)
 
 ## Capabilities implemented
 
-- Collect cluster, topic, partition, leader, replica, ISR, and topic configuration metadata through Kafka Admin APIs.
+- Collect cluster, topic, partition, leader, replica, ISR, topic configuration, and broker rack metadata through Kafka Admin APIs.
+- Persist partition ELR and last-known ELR candidate IDs, plus Kafka supported/finalized feature levels and finalized feature epoch from `DescribeFeatures`.
+- Record feature metadata as collected, unavailable, or error. A missing ELR entry is not treated as proof that ELR is disabled.
 - Compare metadata snapshots and detect broker membership, leader, and ISR changes.
 - Reconstruct a deterministic timeline without claiming unobserved causality.
 - Persist investigations, observations, and timeline entries in SQLite.
@@ -44,6 +49,8 @@ Workflow records:
 - The Observer does not create or delete topics, alter configuration, change assignments, or trigger recovery.
 - RecoveryGuard does not install broker plugins or require customer application changes for metadata collection.
 - Kafka metadata cannot prove record integrity, acknowledged-write durability, or application correctness.
+- ELR candidate and finalized feature metadata do not prove that a later leader election used an eligible candidate. RG-05 still needs a controlled recovery experiment.
+- Broker rack labels do not prove independent physical or cloud failure domains.
 - Evidence hashes verify stored evidence against stored hashes. They do not prove source authenticity.
 - Record-level claims require independent evidence, such as the Lab ground-truth ledger or a customer-approved application contract.
 
