@@ -6,9 +6,9 @@
 
 This register contains every unchecked checkbox in the Definition of Done at this review. The line ID points to the source checklist. A requirement stays OPEN until its full acceptance evidence exists. BLOCKED means the required external infrastructure or test condition is not available; it does not mean the requirement is waived.
 
-## Active PR blockers
+## Active follow-ups
 
-- **P0 / PR #25 — Product Observer integration mismatch:** run [47753896466](https://github.com/KrishCodesw/recoveryguard/actions/runs/47753896466) failed in the RG-01 integration check. The independent Lab verifier confirmed the follower outage and ISR 3→2→3, and preserved all 10,000 confirmed writes. Product captured 140 snapshots but reported no broker-unavailable, broker-available, or ISR-change signal. The Product verdict was `RECOVERY_VALIDATED`. Do not weaken the assertion or merge P0 while this required integration check is failing. Investigate and fix this in a separate Product milestone and PR, then rerun the full integration workflow.
+- **RG-01 observer sensitivity follow-up:** the initial run [47753896466](https://github.com/KrishCodesw/recoveryguard/actions/runs/47753896466) failed. The full rerun [47756013708](https://github.com/KrishCodesw/recoveryguard/actions/runs/47756013708) passed. Lab verified ISR 3→2→3 and preserved all 10,000 confirmed writes. Product returned `RECOVERY_NOT_OBSERVED` and `DATA_INTEGRITY_VALIDATED`; it did not claim recovery from metadata evidence that it did not observe. Keep the follow-up in [Issue #26](https://github.com/KrishCodesw/recoveryguard/issues/26). This is not a P0 CI blocker.
 
 ## Milestone map
 
