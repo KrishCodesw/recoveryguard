@@ -2,7 +2,7 @@
 
 **Status:** Authoritative completion checklist  
 **Scope:** RecoveryGuard Product and RecoveryGuard Lab  
-**Review date:** 2026-12-05  
+**Review date:** 2026-12-07  
 **Product repository:** `KrishCodesw/recoveryguard`  
 **Lab repository:** `KrishCodesw/recoveryguard-lab`
 
@@ -277,7 +277,7 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [ ] No document calls the project production-ready before Level B passes.
 - [ ] Contribution guidance matches the active project-owner workflow.
 
-**Project-owner workflow note:** The current project instruction is to commit approved work directly to `main` and not create pull requests. This is an explicit project-owner exception to the repositories' current contribution text. Update the contribution guidance before treating that workflow as a permanent repository policy.
+**Change-control rule:** All changes must use a short-lived branch and a pull request. Direct commits to `main` are not permitted.
 
 ## 14. Current audit baseline — 2026-12-06
 
@@ -291,8 +291,8 @@ This section records evidence on the current `main` branches. It is not a claim 
 - [x] Product collects Kafka supported feature ranges, finalized feature ranges, source broker ID, and finalized feature epoch through `DescribeFeatures`.
 - [x] Product persists the extended snapshot data in SQLite evidence schema version 3. Older snapshots without these fields are read as unavailable, not as ELR-disabled.
 - [x] Product has bounded capture, timeline reconstruction, SQLite persistence, stored-evidence hash checks, and a deterministic internal VerdictEngine.
-- [x] Product Maven CI passed 106 tests on commit `cd4448e2` in run [47523018489](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018489).
-- [x] Product Observer integration passed on commit `cd4448e2` in run [47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475). It covered RG-00, RG-01, five RG-06 evaluations, and five RG-08 comparisons.
+- [x] Product Maven CI passed 106 tests on current `main` commit `f00daaad` in run [47612092574](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092574).
+- [x] Product Observer integration passed on current `main` commit `f00daaad` in run [47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604). It covered RG-00, RG-01, five RG-06 evaluations, and five RG-08 comparisons.
 - [ ] Detailed ELR and rack snapshot values are not yet exposed as a stable public report/API contract. The current extended evidence is persisted in SQLite.
 - [ ] RG-05 ELR-aware leader recovery is not validated. Metadata collection alone does not prove election behaviour.
 - [ ] Public report/API contract is not final.
@@ -302,12 +302,12 @@ This section records evidence on the current `main` branches. It is not a claim 
 
 - [x] Three-broker Kafka 4.4.0 combined KRaft profile exists for RG-00, RG-01, RG-06, and RG-08.
 - [x] Independent acknowledgement ledger and record verifier exist.
-- [x] RG-00 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved.
-- [x] RG-01 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved.
-- [x] RG-06 passed five isolated Lab repetitions. Each run preserved one confirmed write and found one unknown outcome.
+- [x] RG-00 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved ([Lab run 47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490)).
+- [x] RG-01 passed three isolated 10,000-record repetitions: 30,000 confirmed writes preserved ([Lab run 47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)).
+- [x] RG-06 passed five isolated Lab repetitions. Each run preserved one confirmed write and found one unknown outcome ([Lab run 47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)).
 - [x] RG-08 passed five isolated Lab repetitions in run [47522454251](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251). The total workload was 75,000 confirmed writes, all preserved. The Lab monitor observed ISR 3→2→3 inside the sparse observation gap.
 - [x] A separate RG-02 profile exists with three dedicated controllers and six broker-only nodes.
-- [ ] RG-02 reassignment and second-broker-failure acceptance is pending. The current workflow is [47611823455](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455); do not mark the scenario complete until all three repetitions and their independent verifiers pass.
+- [ ] RG-02 reassignment and second-broker-failure acceptance is pending. Workflow [47611823455](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455) completed with failure on 2026-12-06. Inspect the failed assertions before another run; do not mark the scenario complete until all three repetitions and their independent verifiers pass.
 - [ ] RG-03 requires separate metadata and broker-data storage plus controlled disk/volume failure tests.
 - [ ] RG-04 requires a controlled controller-quorum loss and a broker failure during that outage. The dedicated-controller topology exists in the RG-02 profile but RG-04 is not implemented.
 - [ ] RG-05 requires an ELR capability preflight, an actual multi-failure ELR recovery sequence, and independent record verification.
@@ -317,13 +317,14 @@ This section records evidence on the current `main` branches. It is not a claim 
 
 ### Current CI results
 
-- Product Maven CI [47523018489](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018489): passed 106 tests.
-- Product Observer integration [47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475): passed. RG-06 passed five Product evaluations; RG-08 passed five Lab/Product comparisons.
+- Product Maven CI [47612092574](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092574): passed 106 tests on current `main`.
+- Product Observer integration [47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604): passed on current `main`. RG-06 passed five Product evaluations; RG-08 passed five Lab/Product comparisons.
+- Product Observer integration on PR #25 initially failed RG-01 [47753896466](https://github.com/KrishCodesw/recoveryguard/actions/runs/47753896466). The rerun passed [47756013708](https://github.com/KrishCodesw/recoveryguard/actions/runs/47756013708): Lab verified ISR 3→2→3 and preserved all 10,000 confirmed writes; Product returned `RECOVERY_NOT_OBSERVED` and `DATA_INTEGRITY_VALIDATED`, rather than claiming recovery from insufficient metadata evidence. The RG-01 integration check passed. Observer sensitivity remains tracked in [Issue #26](https://github.com/KrishCodesw/recoveryguard/issues/26).
 - Lab RG-00 [47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490): passed three repetitions.
 - Lab RG-01 [47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505): passed three repetitions.
 - Lab RG-06 [47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412): passed five repetitions with the expected `INCONCLUSIVE` verdict.
 - Lab RG-08 [47522454251](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251): passed five repetitions.
-- Lab RG-02 [47611823455](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455): running the three isolated reassignment repetitions after a runner fix. It has not passed yet.
+- Lab RG-02 [47611823455](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47611823455): completed with failure. The scenario is not accepted.
 
 
 ## 15. Final acceptance campaign
