@@ -319,6 +319,7 @@ This section records evidence on the current `main` branches. It is not a claim 
 
 - Product Maven CI [47612092574](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092574): passed 106 tests on current `main`.
 - Product Observer integration [47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604): passed on current `main`. RG-06 passed five Product evaluations; RG-08 passed five Lab/Product comparisons.
+- Product Observer integration on PR #25 [47753896466](https://github.com/KrishCodesw/recoveryguard/actions/runs/47753896466): failed in RG-01. Lab verified the follower outage, ISR 3→2→3, and preservation of all 10,000 confirmed writes. Product recorded 140 snapshots but no broker-unavailable, broker-available, or ISR-change signal. The failure is not accepted as a pass; a separate Product fix and a green full integration run are required.
 - Lab RG-00 [47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490): passed three repetitions.
 - Lab RG-01 [47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505): passed three repetitions.
 - Lab RG-06 [47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412): passed five repetitions with the expected `INCONCLUSIVE` verdict.
