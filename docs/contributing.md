@@ -4,6 +4,8 @@ This document defines the contribution process for the RecoveryGuard product rep
 
 ## 1. Change control
 
+All changes require a pull request. There are no direct-to-`main` or owner exceptions.
+
 - Do not push directly to `main`.
 - Create a short-lived branch from the current `main`.
 - Keep each pull request focused and reviewable.
