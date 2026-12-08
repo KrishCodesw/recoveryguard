@@ -111,6 +111,36 @@ class RecoveryChangeDetectorTest {
         assertEquals(Set.of(1), events.get(0).affectedBrokerIds());
     }
 
+    @Test
+    void detectsReplicaAssignmentChangeAsUnclassified() {
+        ClusterMetadataSnapshot before = snapshot(beforeTime, Set.of(1, 2, 3),
+                Map.of(orders0, partition(1, Set.of(1, 2), Set.of(1, 2))));
+        ClusterMetadataSnapshot after = snapshot(afterTime, Set.of(1, 2, 3),
+                Map.of(orders0, partition(1, Set.of(1, 3), Set.of(1, 2))));
+
+        var events = detector.detect(before, after);
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+        assertEquals(Set.of(orders0), events.get(0).affectedPartitions());
+    }
+
+    @Test
+    void detectsRackAndFeatureEvidenceChangesAsUnclassified() {
+        var before = new ClusterMetadataSnapshot("cluster-1", beforeTime, Set.of(1, 2),
+                Map.of(orders0, partition(1, Set.of(1, 2), Set.of(1, 2))),
+                Map.of(1, "rack-a"));
+        var after = new ClusterMetadataSnapshot("cluster-1", afterTime, Set.of(1, 2),
+                Map.of(orders0, partition(1, Set.of(1, 2), Set.of(1, 2))),
+                Map.of(1, "rack-b"));
+
+        var events = detector.detect(before, after);
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+        assertEquals(Set.of(1), events.get(0).affectedBrokerIds());
+    }
+
     private static ClusterMetadataSnapshot snapshot(
             Instant time, Set<Integer> brokers,
             Map<PartitionRef, PartitionMetadataSnapshot> partitions) {
