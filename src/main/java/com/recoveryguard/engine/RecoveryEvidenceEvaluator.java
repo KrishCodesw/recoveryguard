@@ -128,9 +128,12 @@ public final class RecoveryEvidenceEvaluator {
                 coverageEvidenceRefs(investigationRef, snapshotRefs, timeline),
                 List.of(SNAPSHOT_LIMITATION));
 
+        CheckResult unclassifiedChangeCheck = evaluateUnclassifiedChanges(
+                investigationId, snapshots, timeline);
         boolean metadataEvidenceUsable = captureOutcome == Outcome.PASS
                 && identityStable
-                && observationCoverageComplete;
+                && observationCoverageComplete
+                && unclassifiedChangeCheck.outcome() == Outcome.PASS;
 
         List<PartitionRef> inScopePartitions = snapshots.isEmpty()
                 ? List.of()
@@ -145,8 +148,6 @@ public final class RecoveryEvidenceEvaluator {
         CheckResult transitionObservedCheck = evaluateRecoveryTransitionObserved(
                 snapshots, timeline, snapshotRefs, metadataEvidenceUsable);
 
-        CheckResult unclassifiedChangeCheck = evaluateUnclassifiedChanges(
-                investigationId, snapshots, timeline);
         List<CheckResult> results = new ArrayList<>(List.of(
                 captureCheck,
                 identityCheck,
