@@ -54,7 +54,6 @@ public final class KafkaMetadataSnapshotCollector {
             ClusterMetadataSnapshot snapshot =
                     collectInternal(clientProperties, timeoutMs, sources, attemptIndex);
             if (sources.stream().noneMatch(source -> source.source().equals("feature-metadata"))) {
-                Instant at = Instant.now();
                 sources.add(new ObservationSourceResult("feature-metadata",
                         ObservationSourceResult.Status.UNAVAILABLE, null,
                         "Feature metadata was not requested."));
@@ -98,7 +97,6 @@ public final class KafkaMetadataSnapshotCollector {
     private static void ensureFailedSource(List<ObservationSourceResult> sources,
                                            String source, String detail) {
         if (sources.stream().noneMatch(result -> result.status() == ObservationSourceResult.Status.FAILED)) {
-            Instant at = Instant.now();
             sources.add(new ObservationSourceResult(source, ObservationSourceResult.Status.FAILED,
                     null, detail));
         }
@@ -113,11 +111,9 @@ public final class KafkaMetadataSnapshotCollector {
                 .collect(java.util.stream.Collectors.toSet());
         for (String source : expected) {
             if (!recorded.contains(source)) {
-                Instant at = Instant.now();
                 sources.add(new ObservationSourceResult(source,
                         ObservationSourceResult.Status.UNAVAILABLE, null,
-                        "Not attempted because collection stopped: " + failureDetail,
-                        at, at));
+                        "Not attempted because collection stopped: " + failureDetail));
             }
         }
     }
