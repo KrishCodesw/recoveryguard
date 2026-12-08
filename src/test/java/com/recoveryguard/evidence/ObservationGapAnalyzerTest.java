@@ -18,6 +18,9 @@ class ObservationGapAnalyzerTest {
                 new ObservationGapPolicy(null, null), T0.plusSeconds(2)).size());
         assertEquals(1, ObservationGapAnalyzer.analyze(attempts,
                 new ObservationGapPolicy(Duration.ofSeconds(1), null), T0.plusSeconds(2)).size());
+        assertEquals(1, ObservationGapAnalyzer.analyze(
+                List.of(complete(2, T0.plusSeconds(3), "late-first")),
+                new ObservationGapPolicy(null, null), T0.plusSeconds(4)).size());
         var contiguous = List.of(complete(0, T0, "s0"),
                 complete(1, T0.plusSeconds(3), "s1"));
         assertTrue(ObservationGapAnalyzer.analyze(contiguous,
