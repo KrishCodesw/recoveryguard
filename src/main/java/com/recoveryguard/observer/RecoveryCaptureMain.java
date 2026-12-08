@@ -91,7 +91,21 @@ public final class RecoveryCaptureMain {
             int successfulSnapshots = 0;
             for (int index = 0; index < options.observations(); index++) {
                 if (index > 0 && options.intervalMs() > 0) {
-                    Thread.sleep(options.intervalMs());
+                    try {
+                        Thread.sleep(options.intervalMs());
+                    } catch (InterruptedException exception) {
+                        Instant interruptedAt = Instant.now();
+                        String detail = "Capture was interrupted while waiting for the next scheduled poll.";
+                        store.appendPollAttempt(captureId, new ObservationPollAttempt(
+                                index, interruptedAt, interruptedAt,
+                                ObservationPollAttempt.Status.FAILED, null,
+                                List.of(new com.recoveryguard.evidence.ObservationSourceResult(
+                                        "poll-scheduler",
+                                        com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
+                                        null, detail)), null, detail));
+                        Thread.currentThread().interrupt();
+                        throw exception;
+                    }
                 }
                 KafkaMetadataSnapshotCollector.PollCollectionResult poll =
                         collector.collectWithEvidence(properties, options.timeoutMs(), index);
@@ -164,7 +178,7 @@ public final class RecoveryCaptureMain {
             return 0;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            error.println("Metadata capture was interrupted. The investigation remains IN_PROGRESS.");
+            error.println("Metadata capture was interrupted. The active investigation remains incomplete; the interrupted poll evidence was retained.");
             return 130;
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
