@@ -268,7 +268,6 @@ public final class KafkaMetadataSnapshotCollector {
         if (source == null) {
             String detail = "No broker node was available for DescribeFeatures";
             if (sourceResults != null) {
-                Instant at = Instant.now();
                 sourceResults.add(new ObservationSourceResult("feature-metadata",
                         ObservationSourceResult.Status.UNAVAILABLE, null, detail));
             }
