@@ -194,6 +194,42 @@ class SQLiteEvidenceStoreTest {
         assertEquals(List.of(failed, complete), store.loadPollAttempts(captureId));
     }
 
+    @Test
+    void migratesLegacyTimelineConstraintWithoutDroppingExistingRows() throws Exception {
+        SQLiteEvidenceStore store = newStore();
+        try (Connection connection = DriverManager.getConnection(
+                "jdbc:sqlite:" + store.databasePath());
+             Statement statement = connection.createStatement()) {
+            statement.execute("""
+                    CREATE TABLE timeline_entries (
+                        investigation_id TEXT NOT NULL,
+                        sequence INTEGER NOT NULL,
+                        observation_index INTEGER NOT NULL,
+                        entry_type TEXT NOT NULL CHECK (
+                            entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT')
+                        ),
+                        observed_at TEXT NOT NULL,
+                        occurred_at TEXT,
+                        ordering_confidence TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        payload_sha256 TEXT NOT NULL,
+                        PRIMARY KEY (investigation_id, sequence)
+                    )
+                    """);
+        }
+
+        store.initialize();
+
+        try (Connection connection = DriverManager.getConnection(
+                "jdbc:sqlite:" + store.databasePath());
+             Statement statement = connection.createStatement();
+             var result = statement.executeQuery(
+                     "SELECT sql FROM sqlite_master WHERE type='table' AND name='timeline_entries'")) {
+            assertTrue(result.next());
+            assertTrue(result.getString(1).contains("UNCLASSIFIED_CHANGE"));
+        }
+    }
+
     private SQLiteEvidenceStore newStore() {
         return new SQLiteEvidenceStore(tempDir.resolve("recoveryguard.db"), "test-version");
     }
