@@ -194,6 +194,8 @@ public final class SQLiteEvidenceStore {
             definition = result.getString(1);
         }
         if (definition != null && definition.contains("UNCLASSIFIED_CHANGE")) return;
+        boolean originalAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
         try (Statement statement = connection.createStatement()) {
             statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_update");
             statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_delete");
@@ -229,6 +231,12 @@ public final class SQLiteEvidenceStore {
                     FROM timeline_entries_legacy
                     """);
             statement.execute("DROP TABLE timeline_entries_legacy");
+            connection.commit();
+        } catch (SQLException exception) {
+            connection.rollback();
+            throw exception;
+        } finally {
+            connection.setAutoCommit(originalAutoCommit);
         }
     }
 
