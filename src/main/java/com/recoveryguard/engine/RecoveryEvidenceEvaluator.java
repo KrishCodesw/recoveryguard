@@ -145,10 +145,13 @@ public final class RecoveryEvidenceEvaluator {
         CheckResult transitionObservedCheck = evaluateRecoveryTransitionObserved(
                 snapshots, timeline, snapshotRefs, metadataEvidenceUsable);
 
+        CheckResult unclassifiedChangeCheck = evaluateUnclassifiedChanges(
+                investigationId, snapshots, timeline);
         List<CheckResult> results = new ArrayList<>(List.of(
                 captureCheck,
                 identityCheck,
                 coverageCheck,
+                unclassifiedChangeCheck,
                 transitionObservedCheck,
                 leaderPresentCheck,
                 leaderInIsrCheck));
@@ -158,6 +161,36 @@ public final class RecoveryEvidenceEvaluator {
                     .evaluate(expectedClusterId, recordEvidence));
         }
         return List.copyOf(results);
+    }
+
+    private static CheckResult evaluateUnclassifiedChanges(
+            String investigationId,
+            List<ClusterMetadataSnapshot> snapshots,
+            RecoveryTimeline timeline) {
+        List<String> refs = new ArrayList<>(snapshotRefs(investigationId, snapshots.size()));
+        List<String> unclassifiedEntries = timeline.entries().stream()
+                .filter(entry -> entry.event() != null
+                        && entry.event().signal() == RecoverySignal.UNCLASSIFIED_CHANGE)
+                .map(entry -> "timeline-entry:" + entry.sequence())
+                .sorted()
+                .toList();
+        refs.addAll(unclassifiedEntries);
+        if (unclassifiedEntries.isEmpty()) {
+            return new CheckResult(
+                    "UNCLASSIFIED_METADATA_CHANGE",
+                    Kind.EVIDENCE_GATE,
+                    true,
+                    Outcome.PASS,
+                    refs,
+                    List.of("No unclassified metadata difference was found between the supplied snapshots."));
+        }
+        return new CheckResult(
+                "UNCLASSIFIED_METADATA_CHANGE",
+                Kind.EVIDENCE_GATE,
+                true,
+                Outcome.INCONCLUSIVE,
+                refs,
+                List.of("A metadata difference has no classified transition detector. Both source snapshots are retained; no transition or cause is inferred."));
     }
 
     private static CheckResult evaluateRecoveryTransitionObserved(
