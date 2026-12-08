@@ -1,0 +1,56 @@
+package com.recoveryguard.evidence;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ObservationGapAnalyzerTest {
+    private static final Instant T0 = Instant.parse("2026-12-08T00:00:00Z");
+
+    @Test
+    void reportsMissingPollOnlyWhenCadenceIsConfigured() {
+        var attempts = List.of(complete(0, T0, "s0"), complete(2, T0.plusSeconds(2), "s2"));
+        assertTrue(ObservationGapAnalyzer.analyze(attempts,
+                new ObservationGapPolicy(null, null), T0.plusSeconds(2)).isEmpty());
+        assertEquals(1, ObservationGapAnalyzer.analyze(attempts,
+                new ObservationGapPolicy(Duration.ofSeconds(1), null), T0.plusSeconds(2)).size());
+    }
+
+    @Test
+    void reportsFailedPartialAndStaleAttempts() {
+        var failed = new ObservationPollAttempt(1, T0, T0.plusMillis(10),
+                ObservationPollAttempt.Status.FAILED, null, List.of(), null, "timeout");
+        var partial = new ObservationPollAttempt(2, T0.plusSeconds(1), T0.plusSeconds(1).plusMillis(10),
+                ObservationPollAttempt.Status.PARTIAL, T0.plusSeconds(1),
+                List.of(new ObservationSourceResult("topics", ObservationSourceResult.Status.FAILED,
+                        null, "authorization denied")), null, null);
+        var findings = ObservationGapAnalyzer.analyze(List.of(failed, partial),
+                new ObservationGapPolicy(null, Duration.ofMillis(500)), T0.plusSeconds(3));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.FAILED_POLL));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.PARTIAL_COLLECTION));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.STALE_SAMPLE));
+    }
+
+    @Test
+    void sortsResultsDeterministicallyAndDetectsConflictingSamples() {
+        var a = complete(0, T0, "snapshot-a");
+        var b = complete(1, T0.plusSeconds(1), "snapshot-b");
+        var first = ObservationGapAnalyzer.analyze(List.of(b, a),
+                new ObservationGapPolicy(null, null), T0.plusSeconds(1));
+        var second = ObservationGapAnalyzer.analyze(List.of(a, b),
+                new ObservationGapPolicy(null, null), T0.plusSeconds(1));
+        assertEquals(first, second);
+        assertEquals(ObservationGapFinding.Type.CONFLICTING_SNAPSHOT, first.get(0).type());
+    }
+
+    private static ObservationPollAttempt complete(int index, Instant at, String ref) {
+        return new ObservationPollAttempt(index, at, at.plusMillis(5),
+                ObservationPollAttempt.Status.COMPLETE, at,
+                List.of(new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE, ref, null)),
+                ref, null);
+    }
+}

@@ -1,0 +1,36 @@
+package com.recoveryguard.evidence;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+/** Immutable evidence for one scheduled metadata poll attempt. */
+public record ObservationPollAttempt(
+        int attemptIndex,
+        Instant startedAt,
+        Instant completedAt,
+        Status status,
+        Instant sampleAt,
+        List<ObservationSourceResult> sources,
+        String snapshotRef,
+        String error) {
+    public enum Status { COMPLETE, PARTIAL, FAILED }
+
+    public ObservationPollAttempt {
+        if (attemptIndex < 0) throw new IllegalArgumentException("attemptIndex cannot be negative");
+        Objects.requireNonNull(startedAt, "startedAt is required");
+        Objects.requireNonNull(completedAt, "completedAt is required");
+        Objects.requireNonNull(status, "status is required");
+        if (completedAt.isBefore(startedAt)) throw new IllegalArgumentException("completedAt precedes startedAt");
+        sources = List.copyOf(Objects.requireNonNull(sources, "sources are required"));
+        if (sources.stream().anyMatch(Objects::isNull)) throw new IllegalArgumentException("sources cannot contain null");
+        if (snapshotRef != null && snapshotRef.isBlank()) throw new IllegalArgumentException("snapshotRef cannot be blank");
+        if (error != null && error.isBlank()) throw new IllegalArgumentException("error cannot be blank");
+        if (status == Status.COMPLETE && (sampleAt == null || snapshotRef == null || error != null
+                || sources.stream().anyMatch(source -> source.status() != ObservationSourceResult.Status.COMPLETE))) {
+            throw new IllegalArgumentException("COMPLETE attempt requires a sample, snapshot, and complete sources");
+        }
+        if (status == Status.PARTIAL && sampleAt == null) throw new IllegalArgumentException("PARTIAL attempt requires a sample timestamp");
+        if (status == Status.FAILED && error == null) throw new IllegalArgumentException("FAILED attempt requires an error");
+    }
+}
