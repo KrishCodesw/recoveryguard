@@ -4,5 +4,6 @@ package com.recoveryguard.evidence;
 public enum TimelineEntryType {
     SNAPSHOT,
     BROKER_EVENT,
-    PARTITION_EVENT
+    PARTITION_EVENT,
+    UNCLASSIFIED_CHANGE
 }
