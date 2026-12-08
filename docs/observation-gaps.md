@@ -62,8 +62,9 @@ and includes poll attempt counts, status counts, and detailed gap findings.
 
 The Admin API collector still runs its core metadata requests as a sequence.
 When a core request fails, the poll ledger identifies the failed source
-(cluster identity, broker metadata, or topics/partitions) and marks the other
-sources UNAVAILABLE because the sequence stopped before they were collected.
+(cluster identity, broker metadata, or topics/partitions). Earlier completed
+sources remain COMPLETE. The failed source is FAILED. Later sources are
+UNAVAILABLE because the sequence stopped before they were collected.
 Feature metadata is collected separately and records COMPLETE, FAILED, or
 UNAVAILABLE. The poll ledger records attempt start and completion times.
 It does not yet record separate start/end timestamps for each Admin API
