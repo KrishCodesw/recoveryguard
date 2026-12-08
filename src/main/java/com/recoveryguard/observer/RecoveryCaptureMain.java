@@ -96,6 +96,9 @@ public final class RecoveryCaptureMain {
                 KafkaMetadataSnapshotCollector.PollCollectionResult poll =
                         collector.collectWithEvidence(properties, options.timeoutMs(), index);
                 store.appendPollAttempt(captureId, poll.attempt());
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException("Interrupted poll attempt was retained");
+                }
                 if (poll.snapshot() != null) {
                     if (investigationId == null) {
                         investigationId = store.createInvestigation(
