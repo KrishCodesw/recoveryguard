@@ -57,13 +57,17 @@ therefore prevent a positive coverage result.
 
 Use `--interval-ms` to declare the expected cadence. A value of zero disables
 cadence inference. Use `--max-sample-age-ms` to set a stale-sample limit; zero
-disables this rule.
+disables this rule. The machine-readable capture report uses schema version 3
+and includes poll attempt counts, status counts, and detailed gap findings.
 
 The Admin API collector still runs its core metadata requests as a sequence.
-When one of those requests fails, the current implementation records a
-failed collection attempt, but does not yet retain a separate request-level
-result for every failed Admin API call. A source is marked complete only when
-the collection sequence succeeds. This is a known limit of this milestone.
+When a core request fails, the poll ledger identifies the failed source
+(cluster identity, broker metadata, or topics/partitions) and marks the other
+sources UNAVAILABLE because the sequence stopped before they were collected.
+Feature metadata is collected separately and records COMPLETE, FAILED, or
+UNAVAILABLE. The poll ledger records attempt start and completion times.
+It does not yet record separate start/end timestamps for each Admin API
+request.
 
 The evidence is observational. It does not prove atomic cluster state,
 causality, record integrity, or events that start and end between polls.
