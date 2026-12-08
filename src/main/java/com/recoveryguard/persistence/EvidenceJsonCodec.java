@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
+import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.FeatureMetadataEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
@@ -27,6 +28,14 @@ final class EvidenceJsonCodec {
     private final ObjectMapper mapper = new ObjectMapper()
             .registerModule(new JavaTimeModule())
             .findAndRegisterModules();
+
+    String encodePollAttempt(ObservationPollAttempt attempt) {
+        return write(attempt);
+    }
+
+    ObservationPollAttempt decodePollAttempt(String json) {
+        return read(json, ObservationPollAttempt.class);
+    }
 
     String encodeSnapshot(ClusterMetadataSnapshot snapshot) {
         List<PartitionPayload> partitions = snapshot.partitions().entrySet().stream()
