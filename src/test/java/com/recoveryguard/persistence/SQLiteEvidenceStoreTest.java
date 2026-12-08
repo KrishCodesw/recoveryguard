@@ -5,6 +5,8 @@ import com.recoveryguard.evidence.FeatureMetadataEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
+import com.recoveryguard.evidence.ObservationPollAttempt;
+import com.recoveryguard.evidence.ObservationSourceResult;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineReconstructor;
 import org.junit.jupiter.api.Test;
@@ -168,6 +170,28 @@ class SQLiteEvidenceStoreTest {
                     "UPDATE observations SET payload_json = '{}' "
                             + "WHERE investigation_id = '" + investigationId + "'"));
         }
+    }
+
+    @Test
+    void persistsAndVerifiesPollAttemptsBeforeClusterIdentityExists() {
+        SQLiteEvidenceStore store = newStore();
+        store.initialize();
+        UUID captureId = UUID.randomUUID();
+        ObservationPollAttempt failed = new ObservationPollAttempt(
+                0, firstTime, firstTime.plusSeconds(1), ObservationPollAttempt.Status.FAILED,
+                null, List.of(new ObservationSourceResult("metadata-collection",
+                ObservationSourceResult.Status.FAILED, null, "connection timeout")),
+                null, "connection timeout");
+        ObservationPollAttempt complete = new ObservationPollAttempt(
+                1, secondTime, secondTime.plusSeconds(1), ObservationPollAttempt.Status.COMPLETE,
+                secondTime, List.of(new ObservationSourceResult("cluster",
+                ObservationSourceResult.Status.COMPLETE, "cluster-ref", null)),
+                "observation:1", null);
+
+        store.appendPollAttempt(captureId, failed);
+        store.appendPollAttempt(captureId, complete);
+
+        assertEquals(List.of(failed, complete), store.loadPollAttempts(captureId));
     }
 
     private SQLiteEvidenceStore newStore() {
