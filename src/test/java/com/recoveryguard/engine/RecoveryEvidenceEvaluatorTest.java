@@ -207,10 +207,12 @@ class RecoveryEvidenceEvaluatorTest {
         List<ClusterMetadataSnapshot> changed = List.of(
                 new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT, Set.of(1, 2, 3),
                         Map.of(PARTITION, new PartitionMetadataSnapshot(
-                                1, Set.of(1, 2, 3), Set.of(1, 2, 3)))),
+                                1, Set.of(1, 2, 3), Set.of(1, 2, 3))),
+                        Map.of(1, "rack-a")),
                 new ClusterMetadataSnapshot(CLUSTER_ID, FINAL_AT, Set.of(1, 2, 3),
                         Map.of(PARTITION, new PartitionMetadataSnapshot(
-                                2, Set.of(1, 3), Set.of(1, 3)))));
+                                2, Set.of(1, 2, 3), Set.of(1, 3))),
+                        Map.of(1, "rack-b")));
         RecoveryTimeline changedTimeline = new RecoveryTimelineReconstructor().reconstruct(changed);
         VerdictResult result = decide(changed, changedTimeline, true, 2, CLUSTER_ID);
 
