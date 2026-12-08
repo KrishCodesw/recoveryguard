@@ -52,7 +52,7 @@ A proven recovery failure takes precedence over a later execution error. An evid
 
 The required `UNCLASSIFIED_METADATA_CHANGE` evidence gate is `INCONCLUSIVE` when two snapshots differ in a field that has no classified detector. The check references the investigation snapshots and the unclassified timeline entries. The snapshots remain the source evidence; the event does not claim a transition or cause.
 
-A missing or failed poll, a partially collected snapshot, or a stale observation window must also block any recovery check that depends on that window. The current capture path does not yet persist failed poll attempts, per-Admin-API source completeness, or a configured maximum sample age. Those conditions are not yet represented by a complete uncertainty finding. Do not treat this implementation gap as proof that the observation window was complete.
+A missing poll index, failed poll, partial source result, conflicting sample, or stale sample must block recovery checks that depend on that observation window. The capture path persists poll attempts in SQLite schema v4, records per-Admin-API source status and request timing, and evaluates configured cadence and maximum sample age. The required `EVIDENCE_OBSERVATION_GAPS` gate is always emitted. It is PASS only when no configured rule finds a gap; otherwise it is INCONCLUSIVE. Dependent recovery proofs are INCONCLUSIVE unless a violation is already proven. Cadence inference uses the idle delay after the previous poll completes.
 
 ## 5. Data-integrity decision behaviour
 
