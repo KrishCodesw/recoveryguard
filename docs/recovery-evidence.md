@@ -39,8 +39,34 @@ A snapshot uses multiple Admin API requests. It is not an atomic view of all bro
 | `BROKER_AVAILABLE` | Broker ID exists in the current broker set but not in the previous set |
 | `LEADER_CHANGED` | A partition exists in both snapshots and its leader ID changed |
 | `ISR_CHANGED` | A partition exists in both snapshots and its ISR set changed |
+| `UNCLASSIFIED_CHANGE` | A snapshot field changes and no classified detector covers that field |
 
 Each event uses the current snapshot timestamp. Broker events include the broker ID and partitions assigned to that broker in either snapshot. Leader events include previous and current leader IDs. ISR events include broker IDs added to or removed from the ISR.
+
+### Snapshot field detector coverage
+
+The detector audit covers every field in the current immutable snapshot model.
+
+| Snapshot field | Current detector coverage | Result when changed |
+|---|---|---|
+| `clusterId` | Identity gate; cross-cluster comparisons are rejected | Invalid comparison, not a transition |
+| `observedAt` | Ordering validation only | Timestamp order is validated; time change alone is not a metadata event |
+| `brokerIds` | Broker membership detector | `BROKER_UNAVAILABLE` / `BROKER_AVAILABLE` |
+| `brokerRacks` | No classified rack-change detector | `UNCLASSIFIED_CHANGE` |
+| `partitions` keys | No classified partition-create/delete detector | `UNCLASSIFIED_CHANGE` |
+| partition `leaderId` | Leader detector | `LEADER_CHANGED` |
+| partition `replicaIds` | No replica-assignment detector | `UNCLASSIFIED_CHANGE` |
+| partition `isrIds` | ISR detector | `ISR_CHANGED` |
+| partition `eligibleLeaderReplicaIds` | No ELR-change detector | `UNCLASSIFIED_CHANGE` |
+| partition `lastKnownEligibleLeaderReplicaIds` | No last-known ELR-change detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `sourceNodeId` | No classified source-change detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `status` | No classified collection-status detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `features` | No classified feature-version detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `finalizedFeaturesEpoch` | No classified epoch-change detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `error` | No classified feature-error detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
+
+An unclassified event is attached to the later observation. Both adjacent snapshots remain as separate timeline snapshot entries. The event does not claim an intermediate state or a cause. The required `UNCLASSIFIED_METADATA_CHANGE` evidence gate returns `INCONCLUSIVE` when such an event exists.
 
 ### Detection limits
 
