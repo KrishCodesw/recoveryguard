@@ -23,7 +23,9 @@ class ObservationGapAnalyzerTest {
     @Test
     void reportsFailedPartialAndStaleAttempts() {
         var failed = new ObservationPollAttempt(1, T0, T0.plusMillis(10),
-                ObservationPollAttempt.Status.FAILED, null, List.of(), null, "timeout");
+                ObservationPollAttempt.Status.FAILED, null,
+                List.of(new ObservationSourceResult("metadata", ObservationSourceResult.Status.FAILED,
+                        null, "timeout")), null, "timeout");
         var partial = new ObservationPollAttempt(2, T0.plusSeconds(1), T0.plusSeconds(1).plusMillis(10),
                 ObservationPollAttempt.Status.PARTIAL, T0.plusSeconds(1),
                 List.of(new ObservationSourceResult("topics", ObservationSourceResult.Status.FAILED,
