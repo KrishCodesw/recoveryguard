@@ -1,20 +1,69 @@
 # Observation attempt and gap evidence
 
-A poll attempt records its zero-based attempt index, start and completion time,
-overall status, optional sample time, per-source results, snapshot reference,
-and failure detail. Source results distinguish COMPLETE, PARTIAL, FAILED, and
-UNAVAILABLE. An overall COMPLETE attempt requires a sample, a snapshot
-reference, and complete source results.
+## Poll ledger
 
-The pure ObservationGapAnalyzer reports failed polls, partial collection,
-stale samples, conflicting snapshots, and missing poll indexes. It reports a
-missing poll from elapsed time only when an expected cadence is configured.
-Without a configured cadence, it does not infer a missed poll from time alone.
+Each scheduled poll has a zero-based index, start time, completion time,
+overall status, optional sample time, source results, snapshot reference, and
+failure detail. Source results use COMPLETE, PARTIAL, FAILED, or UNAVAILABLE.
+A COMPLETE poll requires a sample timestamp, a snapshot reference, and only
+complete source results. A FAILED poll has no sample or snapshot reference.
+A PARTIAL poll keeps its sample and identifies each unavailable or failed
+source.
 
-A gap is evidence that the observation window is incomplete. It is not proof
-that Kafka changed during the gap. No unseen event or causal sequence is
-created. Consumers of these findings must return INCONCLUSIVE for checks that
-depend on the affected interval. Proven invariant violations retain verdict
-precedence.
+The collector records cluster, broker, topic/partition, and feature-metadata
+source results. A failure in the current Admin API collection sequence is
+recorded as a failed metadata-collection source. It does not create a snapshot.
 
-The model is additive. Existing snapshot and timeline records remain readable.
+## Persistence
+
+SQLite schema version 4 adds an append-only `poll_attempts` table. The table
+uses a capture UUID that is independent of the investigation UUID and Kafka
+cluster ID. This allows the first poll to fail and still be retained without
+a fabricated cluster identity. Payload hashes protect stored poll evidence
+against accidental or unauthorised modification. They do not prove source
+authenticity. Existing schema-v3 investigations remain readable; schema
+initialisation creates the additive table.
+
+Poll attempts are written before snapshots are added to an investigation.
+Attempts are loaded in attempt-index order and their hashes are verified
+before verdict evaluation.
+
+## Gap analysis and verdict effect
+
+The deterministic `ObservationGapAnalyzer` reports:
+
+- missing poll indexes, and elapsed-time gaps only when cadence is configured;
+- failed poll attempts;
+- partial source collection;
+- stale samples when a maximum sample age is configured;
+- conflicting snapshots with the same sample timestamp but different refs.
+
+Without a configured cadence, elapsed time alone does not prove a missing poll.
+Without a maximum sample age, no stale-sample finding is inferred.
+
+The evaluator always emits `EVIDENCE_OBSERVATION_GAPS`. It returns PASS only
+when no configured gap rule finds a problem. A gap makes dependent recovery
+proof and coverage checks INCONCLUSIVE. A proven invariant violation retains
+precedence. The evaluator does not invent unseen Kafka events or causes.
+
+## Capture behaviour and limits
+
+The CLI records each poll attempt, continues after a failed poll, and stores
+every successful snapshot under a contiguous observation index. If no poll
+succeeds, it reports the capture UUID; the failed poll evidence remains in
+SQLite. If at least one poll succeeds, it completes the metadata investigation
+and evaluates it against the requested poll count. Missing successful samples
+therefore prevent a positive coverage result.
+
+Use `--interval-ms` to declare the expected cadence. A value of zero disables
+cadence inference. Use `--max-sample-age-ms` to set a stale-sample limit; zero
+disables this rule.
+
+The Admin API collector still runs its core metadata requests as a sequence.
+When one of those requests fails, the current implementation records a
+failed collection attempt, but does not yet retain a separate request-level
+result for every failed Admin API call. A source is marked complete only when
+the collection sequence succeeds. This is a known limit of this milestone.
+
+The evidence is observational. It does not prove atomic cluster state,
+causality, record integrity, or events that start and end between polls.
