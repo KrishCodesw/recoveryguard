@@ -132,7 +132,8 @@ public final class RecoveryEvidenceEvaluator {
                 investigationId, snapshots, timeline);
         boolean metadataEvidenceUsable = captureOutcome == Outcome.PASS
                 && identityStable
-                && observationCoverageComplete
+                && observationCoverageComplete;
+        boolean positiveMetadataEvidenceUsable = metadataEvidenceUsable
                 && unclassifiedChangeCheck.outcome() == Outcome.PASS;
 
         List<PartitionRef> inScopePartitions = snapshots.isEmpty()
@@ -142,11 +143,11 @@ public final class RecoveryEvidenceEvaluator {
                         .toList();
 
         CheckResult leaderPresentCheck = evaluateFinalLeaderPresence(
-                investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
+                investigationId, snapshots, inScopePartitions, positiveMetadataEvidenceUsable);
         CheckResult leaderInIsrCheck = evaluateFinalLeaderInIsr(
                 investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
         CheckResult transitionObservedCheck = evaluateRecoveryTransitionObserved(
-                snapshots, timeline, snapshotRefs, metadataEvidenceUsable);
+                snapshots, timeline, snapshotRefs, positiveMetadataEvidenceUsable);
 
         List<CheckResult> results = new ArrayList<>(List.of(
                 captureCheck,
@@ -157,6 +158,21 @@ public final class RecoveryEvidenceEvaluator {
                 leaderPresentCheck,
                 leaderInIsrCheck));
 
+        if (unclassifiedChangeCheck.outcome() != Outcome.PASS) {
+            List<CheckResult> guarded = new ArrayList<>();
+            for (CheckResult check : results) {
+                if (check.kind() == Kind.RECOVERY_PROOF
+                        && check.outcome() != Outcome.VIOLATION_PROVEN) {
+                    List<String> limitations = new ArrayList<>(check.limitations());
+                    limitations.add("Unclassified metadata changes prevent a positive recovery claim.");
+                    guarded.add(new CheckResult(check.checkId(), check.kind(), check.required(),
+                            Outcome.INCONCLUSIVE, check.evidenceRefs(), limitations));
+                } else {
+                    guarded.add(check);
+                }
+            }
+            results = guarded;
+        }
         if (recordEvidence != null) {
             results.add(new RecordIntegrityEvidenceEvaluator()
                     .evaluate(expectedClusterId, recordEvidence));
