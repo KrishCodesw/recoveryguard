@@ -215,7 +215,7 @@ public final class KafkaMetadataSnapshotCollector {
     private static <T> T await(String source, String operation, KafkaFuture<T> future,
                                 int timeoutMs, List<ObservationSourceResult> sourceResults,
                                 int attemptIndex)
-            throws InterruptedException {
+            throws ExecutionException, InterruptedException, TimeoutException {
         Instant startedAt = Instant.now();
         try {
             T value = future.get(timeoutMs, TimeUnit.MILLISECONDS);
@@ -228,15 +228,17 @@ public final class KafkaMetadataSnapshotCollector {
             }
             return value;
         } catch (TimeoutException | ExecutionException exception) {
+            if (sourceResults == null) {
+                if (exception instanceof TimeoutException timeout) throw timeout;
+                throw (ExecutionException) exception;
+            }
             Instant completedAt = Instant.now();
             String detail = "Kafka Admin operation '" + operation + "' failed: "
                     + (exception.getMessage() == null
                             ? exception.getClass().getSimpleName() : exception.getMessage());
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult(source,
-                        ObservationSourceResult.Status.FAILED, null, detail,
-                        startedAt, completedAt));
-            }
+            sourceResults.add(new ObservationSourceResult(source,
+                    ObservationSourceResult.Status.FAILED, null, detail,
+                    startedAt, completedAt));
             throw new SourceCollectionException(source, operation, exception);
         } catch (InterruptedException exception) {
             Instant completedAt = Instant.now();
@@ -300,7 +302,7 @@ public final class KafkaMetadataSnapshotCollector {
             return new FeatureMetadataEvidence(observedAt, source.id(),
                     FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                     features, metadata.finalizedFeaturesEpoch().orElse(null), null);
-        } catch (RuntimeException exception) {
+        } catch (ExecutionException | TimeoutException | RuntimeException exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             String reason = cause.getClass().getSimpleName() + ": "
                     + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
