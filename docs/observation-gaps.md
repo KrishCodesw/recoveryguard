@@ -32,8 +32,8 @@ before verdict evaluation.
 
 The deterministic `ObservationGapAnalyzer` reports:
 
-- missing poll indexes, and idle-delay gaps greater than twice the configured
-  interval;
+- missing poll indexes, and idle-delay gaps greater than the larger of 1.5
+  times the configured interval or one second;
 - failed poll attempts;
 - partial source collection;
 - stale samples when a maximum sample age is configured;
@@ -74,3 +74,9 @@ poll ledger also records the overall attempt start and completion times.
 
 The evidence is observational. It does not prove atomic cluster state,
 causality, record integrity, or events that start and end between polls.
+
+
+The Lab integration performs a feature-metadata preflight before its stable
+capture. It requires two consecutive snapshots with the same finalized feature
+epoch. A real feature-epoch change remains an unclassified metadata change and
+must not be hidden by the preflight.
