@@ -39,7 +39,7 @@ public final class ObservationGapAnalyzer {
                         "poll-attempt:" + attempt.attemptIndex()), missing + " scheduled poll attempt(s) are missing."));
                 long elapsed = Duration.between(previousCompletedAt, attempt.startedAt()).toMillis();
                 long cadence = policy.expectedCadence().toMillis();
-                if (elapsed > cadence * 1.5 && missing == 0) findings.add(finding(
+                if (elapsed > cadence * 2.0 && missing == 0) findings.add(finding(
                         ObservationGapFinding.Type.MISSING_POLL, attempt.attemptIndex(), attempt.startedAt(),
                         List.of("poll-attempt:" + previousIndex, "poll-attempt:" + attempt.attemptIndex()),
                         "Observed poll starts exceed the configured cadence."));
