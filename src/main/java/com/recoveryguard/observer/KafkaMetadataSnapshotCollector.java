@@ -83,6 +83,17 @@ public final class KafkaMetadataSnapshotCollector {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw exception;
+        } catch (SourceCollectionException exception) {
+            Instant completedAt = Instant.now();
+            String detail = exception.getMessage();
+            List<ObservationSourceResult> sources = List.of(
+                    sourceFailure("cluster", exception.source(), detail, attemptIndex),
+                    sourceFailure("brokers", exception.source(), detail, attemptIndex),
+                    sourceFailure("topics-partitions", exception.source(), detail, attemptIndex),
+                    sourceFailure("feature-metadata", exception.source(), detail, attemptIndex));
+            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
+                    completedAt, ObservationPollAttempt.Status.FAILED, null, sources, null, detail);
+            return new PollCollectionResult(null, attempt);
         } catch (Exception exception) {
             Instant completedAt = Instant.now();
             String detail = exception.getClass().getSimpleName() + ": "
@@ -152,16 +163,41 @@ public final class KafkaMetadataSnapshotCollector {
         }
     }
 
+    private static ObservationSourceResult sourceFailure(
+            String source, String failedSource, String detail, int attemptIndex) {
+        if (source.equals(failedSource)) {
+            return new ObservationSourceResult(source, ObservationSourceResult.Status.FAILED,
+                    null, detail);
+        }
+        return new ObservationSourceResult(source, ObservationSourceResult.Status.UNAVAILABLE,
+                null, "Not collected because the " + failedSource + " request failed.");
+    }
+
+    private static final class SourceCollectionException extends RuntimeException {
+        private final String source;
+
+        private SourceCollectionException(String source, String operation, Throwable cause) {
+            super("Kafka Admin source '" + source + "' failed at " + operation + ": "
+                    + (cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()),
+                    cause);
+            this.source = source;
+        }
+
+        private String source() {
+            return source;
+        }
+    }
+
     private static <T> T await(String operation, KafkaFuture<T> future, int timeoutMs)
             throws ExecutionException, InterruptedException, TimeoutException {
         try {
             return future.get(timeoutMs, TimeUnit.MILLISECONDS);
-        } catch (TimeoutException exception) {
-            TimeoutException diagnostic = new TimeoutException(
-                    "Kafka Admin operation '" + operation
-                            + "' did not complete within " + timeoutMs + " ms");
-            diagnostic.initCause(exception);
-            throw diagnostic;
+        } catch (TimeoutException | ExecutionException exception) {
+            String source = operation.startsWith("describeCluster.clusterId") ? "cluster"
+                    : operation.startsWith("describeCluster.nodes") ? "brokers"
+                    : operation.startsWith("listTopics") || operation.startsWith("describeTopics")
+                            ? "topics-partitions" : "metadata";
+            throw new SourceCollectionException(source, operation, exception);
         }
     }
 
