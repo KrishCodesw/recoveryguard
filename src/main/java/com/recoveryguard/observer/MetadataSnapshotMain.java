@@ -96,6 +96,13 @@ public final class MetadataSnapshotMain {
         output.println("broker.count=" + snapshot.brokerIds().size());
         snapshot.brokerIds().stream().sorted()
                 .forEach(id -> output.println("broker.id=" + id));
+        var featureMetadata = snapshot.featureMetadataEvidence();
+        output.println("feature.metadata.status=" + featureMetadata.status());
+        output.println("feature.metadata.source.node="
+                + (featureMetadata.sourceNodeId() == null ? "unknown" : featureMetadata.sourceNodeId()));
+        output.println("feature.metadata.finalized.epoch="
+                + (featureMetadata.finalizedFeaturesEpoch() == null
+                        ? "unknown" : featureMetadata.finalizedFeaturesEpoch()));
         output.println("partition.count=" + snapshot.partitions().size());
         snapshot.partitions().entrySet().stream()
                 .sorted(Comparator.comparing((java.util.Map.Entry<PartitionRef, PartitionMetadataSnapshot> entry)
