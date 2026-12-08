@@ -66,9 +66,8 @@ When a core request fails, the poll ledger identifies the failed source
 sources remain COMPLETE. The failed source is FAILED. Later sources are
 UNAVAILABLE because the sequence stopped before they were collected.
 Feature metadata is collected separately and records COMPLETE, FAILED, or
-UNAVAILABLE. The poll ledger records attempt start and completion times.
-It does not yet record separate start/end timestamps for each Admin API
-request.
+UNAVAILABLE. Each source result records its own request start and completion times. The
+poll ledger also records the overall attempt start and completion times.
 
 The evidence is observational. It does not prove atomic cluster state,
 causality, record integrity, or events that start and end between polls.
