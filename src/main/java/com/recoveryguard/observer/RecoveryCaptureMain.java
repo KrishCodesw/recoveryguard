@@ -158,7 +158,7 @@ public final class RecoveryCaptureMain {
                     gapPolicy,
                     evaluatedAt);
             VerdictResult validation = VerdictEngine.decide(checks);
-            Report report = createReport(metadata, snapshots, timeline, validation,
+            Report report = createReport(captureId, metadata, snapshots, timeline, validation,
                     pollAttempts, gapFindings);
             ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
             String json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report);
@@ -192,6 +192,7 @@ public final class RecoveryCaptureMain {
     }
 
     private static Report createReport(
+            UUID captureId,
             InvestigationMetadata metadata,
             List<ClusterMetadataSnapshot> snapshots,
             RecoveryTimeline timeline,
@@ -235,6 +236,7 @@ public final class RecoveryCaptureMain {
 
         return new Report(
                 3,
+                captureId,
                 metadata.investigationId(),
                 metadata.clusterId(),
                 metadata.status().name(),
@@ -365,6 +367,7 @@ public final class RecoveryCaptureMain {
 
     private record Report(
             int schemaVersion,
+            UUID captureId,
             UUID investigationId,
             String clusterId,
             String status,
