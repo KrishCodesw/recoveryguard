@@ -60,6 +60,14 @@ public record RecoveryTimelineEntry(
                 && event.signal() != RecoverySignal.ISR_CHANGED) {
             throw new IllegalArgumentException("PARTITION_EVENT must contain a partition signal");
         }
+        if (type == TimelineEntryType.UNCLASSIFIED_CHANGE && event != null
+                && event.signal() != RecoverySignal.UNCLASSIFIED_CHANGE) {
+            throw new IllegalArgumentException("UNCLASSIFIED_CHANGE entry must contain an unclassified change");
+        }
+        if (event != null && event.signal() == RecoverySignal.UNCLASSIFIED_CHANGE
+                && type != TimelineEntryType.UNCLASSIFIED_CHANGE) {
+            throw new IllegalArgumentException("unclassified signal requires an unclassified timeline entry");
+        }
         if (hasSnapshot && !snapshot.observedAt().equals(observedAt)) {
             throw new IllegalArgumentException("snapshot timestamp must match observedAt");
         }
