@@ -40,7 +40,7 @@ class ObservationGapAnalyzerTest {
     @Test
     void sortsResultsDeterministicallyAndDetectsConflictingSamples() {
         var a = complete(0, T0, "snapshot-a");
-        var b = new ObservationPollAttempt(1, T0.plusSeconds(1), T0.plusSeconds(1).plusMillis(5),
+        var b = new ObservationPollAttempt(1, T0, T0.plusMillis(5),
                 ObservationPollAttempt.Status.COMPLETE, T0,
                 List.of(new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE,
                         "snapshot-b", null)), "snapshot-b", null);
