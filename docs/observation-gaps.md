@@ -55,7 +55,9 @@ SQLite. If at least one poll succeeds, it completes the metadata investigation
 and evaluates it against the requested poll count. Missing successful samples
 therefore prevent a positive coverage result.
 
-Use `--interval-ms` to declare the expected cadence. A value of zero disables
+Use `--interval-ms` to set the wait between the completion of one poll and the
+start of the next poll. The analyzer measures this idle delay. It does not count
+the time spent collecting metadata as a missed poll. A value of zero disables
 cadence inference. Use `--max-sample-age-ms` to set a stale-sample limit; zero
 disables this rule. The machine-readable capture report uses schema version 3
 and includes poll attempt counts, status counts, and detailed gap findings.
