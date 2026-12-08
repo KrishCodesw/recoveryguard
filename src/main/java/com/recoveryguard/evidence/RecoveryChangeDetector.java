@@ -107,7 +107,7 @@ public final class RecoveryChangeDetector {
             }
         }
 
-        if (!previous.featureMetadataEvidence().equals(current.featureMetadataEvidence())) {
+        if (featureMetadataChanged(previous.featureMetadataEvidence(), current.featureMetadataEvidence())) {
             // Feature metadata is cluster-scoped. Preserve all brokers and partitions
             // as context, without claiming which broker caused the change.
             changedBrokers.addAll(previous.brokerIds());
@@ -120,6 +120,15 @@ public final class RecoveryChangeDetector {
             events.add(event(current, RecoverySignal.UNCLASSIFIED_CHANGE,
                     changedPartitions, changedBrokers));
         }
+    }
+
+    private static boolean featureMetadataChanged(
+            FeatureMetadataEvidence before, FeatureMetadataEvidence after) {
+        return !Objects.equals(before.sourceNodeId(), after.sourceNodeId())
+                || before.status() != after.status()
+                || !before.features().equals(after.features())
+                || !Objects.equals(before.finalizedFeaturesEpoch(), after.finalizedFeaturesEpoch())
+                || !Objects.equals(before.error(), after.error());
     }
 
     private static Set<PartitionRef> partitionsAssignedTo(
