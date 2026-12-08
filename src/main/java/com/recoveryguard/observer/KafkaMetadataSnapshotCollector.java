@@ -172,9 +172,17 @@ public final class KafkaMetadataSnapshotCollector {
 
     private static ObservationSourceResult sourceFailure(
             String source, String failedSource, String detail, int attemptIndex) {
+        List<String> sourceOrder = List.of(
+                "cluster", "brokers", "topics-partitions", "feature-metadata");
+        int sourcePosition = sourceOrder.indexOf(source);
+        int failedPosition = sourceOrder.indexOf(failedSource);
         if (source.equals(failedSource)) {
             return new ObservationSourceResult(source, ObservationSourceResult.Status.FAILED,
                     null, detail);
+        }
+        if (sourcePosition >= 0 && failedPosition >= 0 && sourcePosition < failedPosition) {
+            return new ObservationSourceResult(source, ObservationSourceResult.Status.COMPLETE,
+                    "poll-attempt:" + attemptIndex + "/" + source, null);
         }
         return new ObservationSourceResult(source, ObservationSourceResult.Status.UNAVAILABLE,
                 null, "Not collected because the " + failedSource + " request failed.");
