@@ -79,6 +79,7 @@ public final class RecoveryCaptureMain {
         }
         properties.setProperty("bootstrap.servers", options.bootstrapServers());
 
+        UUID captureId = null;
         try {
             SQLiteEvidenceStore store =
                     new SQLiteEvidenceStore(options.database(), PRODUCT_VERSION);
@@ -86,7 +87,7 @@ public final class RecoveryCaptureMain {
             store.recoverInterruptedInvestigations();
 
             KafkaMetadataSnapshotCollector collector = new KafkaMetadataSnapshotCollector();
-            UUID captureId = UUID.randomUUID();
+            captureId = UUID.randomUUID();
             UUID investigationId = null;
             int successfulSnapshots = 0;
             for (int index = 0; index < options.observations(); index++) {
@@ -178,12 +179,14 @@ public final class RecoveryCaptureMain {
             return 0;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            error.println("Metadata capture was interrupted. The active investigation remains incomplete; the interrupted poll evidence was retained.");
+            error.println("Metadata capture was interrupted. The active investigation remains incomplete; the interrupted poll evidence was retained."
+                    + (captureId == null ? "" : " capture.id=" + captureId));
             return 130;
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             error.println("Metadata capture failed: "
-                    + cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                    + cause.getClass().getSimpleName() + ": " + cause.getMessage()
+                    + (captureId == null ? "" : " capture.id=" + captureId));
             return 1;
         }
     }
