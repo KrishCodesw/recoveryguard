@@ -21,6 +21,21 @@ class ObservationGapAnalyzerTest {
     }
 
     @Test
+    void cadenceMeasuresIdleDelayAfterPollCompletion() {
+        var slowPoll = complete(0, T0, "slow-snapshot");
+        var next = complete(1, T0.plusSeconds(5).plusMillis(100), "next-snapshot");
+        assertTrue(ObservationGapAnalyzer.analyze(List.of(slowPoll, next),
+                new ObservationGapPolicy(Duration.ofMillis(200), null),
+                T0.plusSeconds(6)).isEmpty());
+
+        var idleGap = complete(1, T0.plusSeconds(1), "idle-gap-snapshot");
+        assertTrue(ObservationGapAnalyzer.analyze(List.of(complete(0, T0, "first"), idleGap),
+                new ObservationGapPolicy(Duration.ofMillis(200), null),
+                T0.plusSeconds(2)).stream()
+                .anyMatch(finding -> finding.type() == ObservationGapFinding.Type.MISSING_POLL));
+    }
+
+    @Test
     void reportsFailedPartialAndStaleAttempts() {
         var failed = new ObservationPollAttempt(1, T0, T0.plusMillis(10),
                 ObservationPollAttempt.Status.FAILED, null,
