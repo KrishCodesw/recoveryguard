@@ -12,6 +12,7 @@ import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.ObservationGapAnalyzer;
 import com.recoveryguard.evidence.ObservationGapPolicy;
 import com.recoveryguard.evidence.ObservationPollAttempt;
+import com.recoveryguard.evidence.ObservationGapFinding;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
 import com.recoveryguard.evidence.RecoverySignal;
 import com.recoveryguard.evidence.RecoveryTimelineReconstructor;
@@ -124,6 +125,8 @@ public final class RecoveryCaptureMain {
                     options.intervalMs() > 0 ? Duration.ofMillis(options.intervalMs()) : null,
                     options.maxSampleAgeMs() > 0 ? Duration.ofMillis(options.maxSampleAgeMs()) : null);
             Instant evaluatedAt = Instant.now();
+            List<ObservationGapFinding> gapFindings =
+                    ObservationGapAnalyzer.analyze(pollAttempts, gapPolicy, evaluatedAt);
             List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluateWithObservationAttempts(
                     investigationId.toString(),
                     metadata.clusterId(),
@@ -137,7 +140,8 @@ public final class RecoveryCaptureMain {
                     gapPolicy,
                     evaluatedAt);
             VerdictResult validation = VerdictEngine.decide(checks);
-            Report report = createReport(metadata, snapshots, timeline, validation);
+            Report report = createReport(metadata, snapshots, timeline, validation,
+                    pollAttempts, gapFindings);
             ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
             String json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report);
             if (options.report() == null) {
@@ -171,7 +175,9 @@ public final class RecoveryCaptureMain {
             InvestigationMetadata metadata,
             List<ClusterMetadataSnapshot> snapshots,
             RecoveryTimeline timeline,
-            VerdictResult validation) {
+            VerdictResult validation,
+            List<ObservationPollAttempt> pollAttempts,
+            List<ObservationGapFinding> gapFindings) {
         Map<RecoverySignal, Long> signalCounts = new EnumMap<>(RecoverySignal.class);
         for (RecoverySignal signal : RecoverySignal.values()) {
             signalCounts.put(signal, 0L);
@@ -208,7 +214,7 @@ public final class RecoveryCaptureMain {
                 .toList();
 
         return new Report(
-                2,
+                3,
                 metadata.investigationId(),
                 metadata.clusterId(),
                 metadata.status().name(),
@@ -227,6 +233,18 @@ public final class RecoveryCaptureMain {
                 false,
                 false,
                 false,
+                pollAttempts.size(),
+                java.util.Arrays.stream(ObservationPollAttempt.Status.values())
+                        .collect(java.util.stream.Collectors.toMap(
+                                Enum::name,
+                                status -> pollAttempts.stream()
+                                        .filter(attempt -> attempt.status() == status).count(),
+                                (left, right) -> left,
+                                java.util.LinkedHashMap::new)),
+                gapFindings.stream().map(finding -> finding.type().name()
+                        + " attempt=" + finding.attemptIndex()
+                        + " at=" + finding.observedAt()
+                        + " detail=" + finding.detail()).toList(),
                 timelineItems,
                 List.of(
                         "Snapshots are separate Admin API observations, not an atomic cluster view.",
@@ -345,6 +363,9 @@ public final class RecoveryCaptureMain {
             boolean consumerGroupJoined,
             boolean offsetsCommitted,
             boolean kafkaStateChanged,
+            int pollAttemptCount,
+            Map<String, Long> pollAttemptStatusCounts,
+            List<String> observationGapFindings,
             List<TimelineItem> timeline,
             List<String> limitations) {
     }
