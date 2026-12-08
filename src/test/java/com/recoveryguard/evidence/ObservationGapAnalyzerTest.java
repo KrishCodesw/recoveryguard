@@ -12,7 +12,7 @@ class ObservationGapAnalyzerTest {
     private static final Instant T0 = Instant.parse("2026-12-08T00:00:00Z");
 
     @Test
-    void reportsMissingPollOnlyWhenCadenceIsConfigured() {
+    void reportsMissingPollIndexesWithoutCadenceAndElapsedGapsWithCadence() {
         var attempts = List.of(complete(0, T0, "s0"), complete(2, T0.plusSeconds(2), "s2"));
         assertEquals(1, ObservationGapAnalyzer.analyze(attempts,
                 new ObservationGapPolicy(null, null), T0.plusSeconds(2)).size());
