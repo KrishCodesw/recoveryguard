@@ -28,6 +28,13 @@ public final class ObservationGapAnalyzer {
         Instant previousCompletedAt = null;
         for (ObservationPollAttempt attempt : attempts) {
             if (attempt.attemptIndex() == previousIndex) throw new IllegalArgumentException("duplicate poll attempt index");
+            if (previousStart == null && attempt.attemptIndex() > 0) {
+                long missing = attempt.attemptIndex();
+                findings.add(finding(ObservationGapFinding.Type.MISSING_POLL, 0,
+                        attempt.startedAt(), List.of("poll-attempt:0",
+                                "poll-attempt:" + attempt.attemptIndex()),
+                        missing + " initial poll attempt(s) are missing."));
+            }
             if (previousStart != null && attempt.startedAt().isBefore(previousStart)) {
                 throw new IllegalArgumentException("poll attempts have conflicting start-time order");
             }
