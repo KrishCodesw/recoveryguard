@@ -159,3 +159,29 @@ An RG-00 result applies only to its recorded topology, configuration, workload, 
 ## 8. Tests
 
 Product tests cover snapshot validation, broker changes, leader changes, ISR changes, unchanged metadata, partition creation and deletion boundaries, cluster identity, timestamp order, timeline ordering, SQLite persistence, lifecycle transitions, and evidence hash verification.
+
+
+## Poll-attempt and source evidence
+
+Each capture poll is stored independently from the investigation identity. The
+append-only SQLite `poll_attempts` table uses a capture UUID. This supports a
+failed first poll before Kafka cluster identity is known. Each attempt records
+its index, overall start and completion times, status, optional sample time,
+source results, and error detail. Each source result records request start and
+completion times, status, evidence reference, and detail.
+
+Core source results cover cluster identity, broker metadata, topic listing,
+partition metadata, and feature metadata. A failed request is FAILED. Sources
+completed before it remain COMPLETE. Later sources are UNAVAILABLE. A missing
+topic list is not represented as an empty partition set.
+
+The deterministic observation-gap gate reports missing poll indexes, failed
+polls, partial source collection, conflicting snapshots, and stale samples.
+Elapsed idle-delay checks require configured cadence. Stale-sample checks
+require a configured maximum sample age. A gap makes dependent recovery proof
+INCONCLUSIVE. A proven invariant violation retains precedence.
+
+SQLite schema v4 adds the poll ledger and migrates the timeline entry
+constraint for `UNCLASSIFIED_CHANGE`. Existing schema-v3 evidence remains
+readable. Poll payload hashes protect stored evidence integrity, not source
+authenticity.
