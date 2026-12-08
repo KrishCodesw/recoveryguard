@@ -5,6 +5,8 @@ import com.recoveryguard.evidence.FeatureMetadataEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
+import com.recoveryguard.evidence.ObservationPollAttempt;
+import com.recoveryguard.evidence.ObservationSourceResult;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.DescribeFeaturesOptions;
 import org.apache.kafka.clients.admin.FeatureMetadata;
@@ -41,6 +43,66 @@ public final class KafkaMetadataSnapshotCollector {
     private static final int MIN_TIMEOUT_MS = 100;
     private static final int MAX_TIMEOUT_MS = 120_000;
     private static final Duration ADMIN_CLOSE_TIMEOUT = Duration.ofSeconds(5);
+
+    /** Collects one poll and returns explicit success, partial, or failure evidence. */
+    public PollCollectionResult collectWithEvidence(Properties clientProperties, int timeoutMs,
+                                                     int attemptIndex)
+            throws InterruptedException {
+        Instant startedAt = Instant.now();
+        try {
+            ClusterMetadataSnapshot snapshot = collect(clientProperties, timeoutMs);
+            FeatureMetadataEvidence feature = snapshot.featureMetadataEvidence();
+            List<ObservationSourceResult> sources = new java.util.ArrayList<>(List.of(
+                    new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE,
+                            "poll-attempt:" + attemptIndex + "/cluster", null),
+                    new ObservationSourceResult("brokers", ObservationSourceResult.Status.COMPLETE,
+                            "poll-attempt:" + attemptIndex + "/brokers", null),
+                    new ObservationSourceResult("topics-partitions", ObservationSourceResult.Status.COMPLETE,
+                            "poll-attempt:" + attemptIndex + "/topics-partitions", null)));
+            if (feature.status() == FeatureMetadataEvidence.CollectionStatus.COLLECTED) {
+                sources.add(new ObservationSourceResult("feature-metadata",
+                        ObservationSourceResult.Status.COMPLETE,
+                        "poll-attempt:" + attemptIndex + "/feature-metadata", null));
+            } else {
+                String detail = feature.error() == null
+                        ? "Feature metadata is unavailable from the broker." : feature.error();
+                sources.add(new ObservationSourceResult("feature-metadata",
+                        feature.status() == FeatureMetadataEvidence.CollectionStatus.ERROR
+                                ? ObservationSourceResult.Status.FAILED
+                                : ObservationSourceResult.Status.UNAVAILABLE,
+                        null, detail));
+            }
+            boolean complete = sources.stream().allMatch(
+                    source -> source.status() == ObservationSourceResult.Status.COMPLETE);
+            Instant completedAt = Instant.now();
+            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
+                    completedAt, complete ? ObservationPollAttempt.Status.COMPLETE
+                            : ObservationPollAttempt.Status.PARTIAL,
+                    snapshot.observedAt(), sources, "observation:" + attemptIndex, null);
+            return new PollCollectionResult(snapshot, attempt);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw exception;
+        } catch (Exception exception) {
+            Instant completedAt = Instant.now();
+            String detail = exception.getClass().getSimpleName() + ": "
+                    + (exception.getMessage() == null ? "no message returned" : exception.getMessage());
+            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
+                    completedAt, ObservationPollAttempt.Status.FAILED, null,
+                    List.of(new ObservationSourceResult("metadata-collection",
+                            ObservationSourceResult.Status.FAILED, null, detail)), null, detail);
+            return new PollCollectionResult(null, attempt);
+        }
+    }
+
+    public record PollCollectionResult(ClusterMetadataSnapshot snapshot, ObservationPollAttempt attempt) {
+        public PollCollectionResult {
+            java.util.Objects.requireNonNull(attempt, "attempt is required");
+            if ((snapshot == null) != (attempt.status() == ObservationPollAttempt.Status.FAILED)) {
+                throw new IllegalArgumentException("snapshot and poll status do not match");
+            }
+        }
+    }
 
     public ClusterMetadataSnapshot collect(Properties clientProperties, int timeoutMs)
             throws ExecutionException, InterruptedException, TimeoutException {
