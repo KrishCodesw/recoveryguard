@@ -57,7 +57,7 @@ public final class KafkaMetadataSnapshotCollector {
                 Instant at = Instant.now();
                 sources.add(new ObservationSourceResult("feature-metadata",
                         ObservationSourceResult.Status.UNAVAILABLE, null,
-                        "Feature metadata was not requested.", at, at));
+                        "Feature metadata was not requested."));
             }
             boolean complete = sources.stream().allMatch(
                     source -> source.status() == ObservationSourceResult.Status.COMPLETE);
@@ -100,7 +100,7 @@ public final class KafkaMetadataSnapshotCollector {
         if (sources.stream().noneMatch(result -> result.status() == ObservationSourceResult.Status.FAILED)) {
             Instant at = Instant.now();
             sources.add(new ObservationSourceResult(source, ObservationSourceResult.Status.FAILED,
-                    null, detail, at, at));
+                    null, detail));
         }
     }
 
@@ -274,7 +274,7 @@ public final class KafkaMetadataSnapshotCollector {
             if (sourceResults != null) {
                 Instant at = Instant.now();
                 sourceResults.add(new ObservationSourceResult("feature-metadata",
-                        ObservationSourceResult.Status.UNAVAILABLE, null, detail, at, at));
+                        ObservationSourceResult.Status.UNAVAILABLE, null, detail));
             }
             return FeatureMetadataEvidence.unavailable(observedAt, detail);
         }
