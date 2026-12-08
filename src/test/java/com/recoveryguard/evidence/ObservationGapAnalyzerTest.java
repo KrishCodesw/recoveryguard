@@ -22,7 +22,11 @@ class ObservationGapAnalyzerTest {
 
     @Test
     void cadenceMeasuresIdleDelayAfterPollCompletion() {
-        var slowPoll = complete(0, T0, "slow-snapshot");
+        var slowPoll = new ObservationPollAttempt(0, T0, T0.plusSeconds(5),
+                ObservationPollAttempt.Status.COMPLETE, T0.plusSeconds(2),
+                List.of(new ObservationSourceResult("cluster",
+                        ObservationSourceResult.Status.COMPLETE, "slow-snapshot", null)),
+                "slow-snapshot", null);
         var next = complete(1, T0.plusSeconds(5).plusMillis(100), "next-snapshot");
         assertTrue(ObservationGapAnalyzer.analyze(List.of(slowPoll, next),
                 new ObservationGapPolicy(Duration.ofMillis(200), null),
