@@ -180,12 +180,14 @@ class SQLiteEvidenceStoreTest {
         ObservationPollAttempt failed = new ObservationPollAttempt(
                 0, firstTime, firstTime.plusSeconds(1), ObservationPollAttempt.Status.FAILED,
                 null, List.of(new ObservationSourceResult("metadata-collection",
-                ObservationSourceResult.Status.FAILED, null, "connection timeout")),
+                ObservationSourceResult.Status.FAILED, null, "connection timeout",
+                firstTime, firstTime.plusMillis(1))),
                 null, "connection timeout");
         ObservationPollAttempt complete = new ObservationPollAttempt(
                 1, secondTime, secondTime.plusSeconds(1), ObservationPollAttempt.Status.COMPLETE,
                 secondTime, List.of(new ObservationSourceResult("cluster",
-                ObservationSourceResult.Status.COMPLETE, "cluster-ref", null)),
+                ObservationSourceResult.Status.COMPLETE, "cluster-ref", null,
+                secondTime, secondTime.plusMillis(1))),
                 "observation:1", null);
 
         store.appendPollAttempt(captureId, failed);
