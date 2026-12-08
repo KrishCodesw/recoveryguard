@@ -82,7 +82,14 @@ public final class KafkaMetadataSnapshotCollector {
             return new PollCollectionResult(snapshot, attempt);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw exception;
+            Instant completedAt = Instant.now();
+            String detail = "Metadata collection was interrupted.";
+            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
+                    completedAt, ObservationPollAttempt.Status.FAILED, null,
+                    List.of(new ObservationSourceResult("metadata-collection",
+                            ObservationSourceResult.Status.FAILED, null, detail)),
+                    null, detail);
+            return new PollCollectionResult(null, attempt);
         } catch (SourceCollectionException exception) {
             Instant completedAt = Instant.now();
             String detail = exception.getMessage();
