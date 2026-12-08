@@ -78,7 +78,10 @@ class RecoveryChangeDetectorTest {
         ClusterMetadataSnapshot after = snapshot(afterTime, Set.of(1, 2),
                 Map.of(newPartition, partition(2, Set.of(1, 2), Set.of(1, 2))));
 
-        assertTrue(detector.detect(before, after).isEmpty());
+        var events = detector.detect(before, after);
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+        assertEquals(Set.of(orders0, newPartition), events.get(0).affectedPartitions());
     }
 
     @Test
