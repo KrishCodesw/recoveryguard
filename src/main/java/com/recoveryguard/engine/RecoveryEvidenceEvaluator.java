@@ -163,6 +163,43 @@ public final class RecoveryEvidenceEvaluator {
         return List.copyOf(results);
     }
 
+    /** Evaluates metadata evidence with a poll ledger. Gaps block positive claims, not proven violations. */
+    public List<CheckResult> evaluateWithObservationAttempts(
+            String investigationId, String expectedClusterId, boolean captureCompleted,
+            boolean evidenceIntegrityVerified, int expectedObservationCount,
+            List<ClusterMetadataSnapshot> snapshots, RecoveryTimeline timeline,
+            LoadedRecordIntegrityEvidence recordEvidence,
+            List<com.recoveryguard.evidence.ObservationPollAttempt> attempts,
+            com.recoveryguard.evidence.ObservationGapPolicy policy, java.time.Instant evaluatedAt) {
+        List<CheckResult> base = evaluate(investigationId, expectedClusterId, captureCompleted,
+                evidenceIntegrityVerified, expectedObservationCount, snapshots, timeline, recordEvidence);
+        List<com.recoveryguard.evidence.ObservationGapFinding> findings =
+                com.recoveryguard.evidence.ObservationGapAnalyzer.analyze(attempts, policy, evaluatedAt);
+        if (findings.isEmpty()) return base;
+        List<String> refs = findings.stream().flatMap(f -> f.evidenceRefs().stream())
+                .distinct().sorted().toList();
+        List<CheckResult> adjusted = new ArrayList<>();
+        for (CheckResult check : base) {
+            boolean dependent = check.kind() == Kind.RECOVERY_PROOF
+                    || check.checkId().equals("EVIDENCE_OBSERVATION_COVERAGE")
+                    || check.checkId().equals("UNCLASSIFIED_METADATA_CHANGE");
+            if (dependent && check.outcome() != Outcome.VIOLATION_PROVEN
+                    && check.outcome() != Outcome.ERROR && check.outcome() != Outcome.WARN) {
+                List<String> evidence = new ArrayList<>(check.evidenceRefs());
+                evidence.addAll(refs);
+                List<String> limits = new ArrayList<>(check.limitations());
+                limits.add("Observation gaps make this check inconclusive: "
+                        + findings.stream().map(f -> f.type().name()).distinct().sorted().toList());
+                adjusted.add(new CheckResult(check.checkId(), check.kind(), check.required(),
+                        Outcome.INCONCLUSIVE, evidence.stream().distinct().sorted().toList(), limits));
+            } else adjusted.add(check);
+        }
+        adjusted.add(new CheckResult("EVIDENCE_OBSERVATION_GAPS", Kind.EVIDENCE_GATE, true,
+                Outcome.INCONCLUSIVE, refs, findings.stream()
+                .map(f -> f.type().name() + ": " + f.detail()).distinct().sorted().toList()));
+        return List.copyOf(adjusted);
+    }
+
     private static CheckResult evaluateUnclassifiedChanges(
             String investigationId,
             List<ClusterMetadataSnapshot> snapshots,
