@@ -176,7 +176,6 @@ public final class RecoveryEvidenceEvaluator {
                 evidenceIntegrityVerified, expectedObservationCount, snapshots, timeline, recordEvidence);
         List<com.recoveryguard.evidence.ObservationGapFinding> findings =
                 com.recoveryguard.evidence.ObservationGapAnalyzer.analyze(attempts, policy, evaluatedAt);
-        if (findings.isEmpty()) return base;
         List<String> refs = findings.stream().flatMap(f -> f.evidenceRefs().stream())
                 .distinct().sorted().toList();
         List<CheckResult> adjusted = new ArrayList<>();
@@ -196,8 +195,11 @@ public final class RecoveryEvidenceEvaluator {
             } else adjusted.add(check);
         }
         adjusted.add(new CheckResult("EVIDENCE_OBSERVATION_GAPS", Kind.EVIDENCE_GATE, true,
-                Outcome.INCONCLUSIVE, refs, findings.stream()
-                .map(f -> f.type().name() + ": " + f.detail()).distinct().sorted().toList()));
+                findings.isEmpty() ? Outcome.PASS : Outcome.INCONCLUSIVE, refs,
+                findings.isEmpty()
+                        ? List.of("No gap was detected within the configured poll schedule and sample-age limits.")
+                        : findings.stream().map(f -> f.type().name() + ": " + f.detail())
+                                .distinct().sorted().toList()));
         return List.copyOf(adjusted);
     }
 
