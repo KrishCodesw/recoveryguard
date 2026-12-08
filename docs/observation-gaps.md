@@ -32,7 +32,8 @@ before verdict evaluation.
 
 The deterministic `ObservationGapAnalyzer` reports:
 
-- missing poll indexes, and elapsed-time gaps only when cadence is configured;
+- missing poll indexes, and idle-delay gaps greater than twice the configured
+  interval;
 - failed poll attempts;
 - partial source collection;
 - stale samples when a maximum sample age is configured;
