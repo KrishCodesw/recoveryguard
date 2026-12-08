@@ -1,6 +1,6 @@
 # RecoveryGuard status register
 
-**Review date:** 2026-12-07  
+**Review date:** 2026-12-08  
 **Authority:** `docs/definition-of-done.md`, especially Section 14  
 **Owner:** Krish Jain
 
@@ -8,6 +8,7 @@ This register contains every unchecked checkbox in the Definition of Done at thi
 
 ## Active follow-ups
 
+- **P3 observation-gap work:** unclassified metadata changes are now detected and block a positive recovery verdict. Failed-poll persistence, per-source collection completeness, and a configured stale-sample bound are not implemented. P3 remains BLOCKED until those requirements and the requested tests pass.
 - **RG-01 observer sensitivity follow-up:** the initial run [47753896466](https://github.com/KrishCodesw/recoveryguard/actions/runs/47753896466) failed. The full rerun [47756013708](https://github.com/KrishCodesw/recoveryguard/actions/runs/47756013708) passed. Lab verified ISR 3→2→3 and preserved all 10,000 confirmed writes. Product returned `RECOVERY_NOT_OBSERVED` and `DATA_INTEGRITY_VALIDATED`; it did not claim recovery from metadata evidence that it did not observe. Keep the follow-up in [Issue #26](https://github.com/KrishCodesw/recoveryguard/issues/26). This is not a P0 CI blocker.
 
 ## Milestone map
@@ -17,8 +18,8 @@ This register contains every unchecked checkbox in the Definition of Done at thi
 | P0 | Governance baseline: PR-only rules, agent instructions, and this complete status register |
 | P1 | Product evidence and public report/CLI contract; Level A packaging and documentation |
 | P2 | RG-02 reassignment and second-broker-failure acceptance |
-| P3 | RG-03 real storage and log-directory failure acceptance |
-| P4 | RG-04 dedicated-controller quorum-loss acceptance |
+| P3 | Product unclassified-change findings and observation-gap uncertainty |
+| P4 | RG-03 real storage and log-directory failure acceptance; RG-04 dedicated-controller quorum-loss acceptance |
 | P5 | RG-05 ELR-aware recovery acceptance and Product evidence exposure |
 | P6 | RG-07 independent rack/AZ failure-domain acceptance |
 | P7 | RG-09 transaction coordinator recovery acceptance |
