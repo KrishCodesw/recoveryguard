@@ -52,6 +52,25 @@ class ObservationGapAnalyzerTest {
         assertEquals(ObservationGapFinding.Type.CONFLICTING_SNAPSHOT, first.get(0).type());
     }
 
+    @Test
+    void canonicalizesSourceOrderAndRejectsDuplicateSources() {
+        var attempt = new ObservationPollAttempt(0, T0, T0.plusSeconds(1),
+                ObservationPollAttempt.Status.COMPLETE, T0.plusMillis(500),
+                List.of(
+                        new ObservationSourceResult("topics", ObservationSourceResult.Status.COMPLETE, "topics-ref", null),
+                        new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE, "cluster-ref", null)),
+                "snapshot-0", null);
+        assertEquals(List.of("cluster", "topics"),
+                attempt.sources().stream().map(ObservationSourceResult::source).toList());
+
+        assertThrows(IllegalArgumentException.class, () -> new ObservationPollAttempt(
+                0, T0, T0.plusSeconds(1), ObservationPollAttempt.Status.COMPLETE, T0,
+                List.of(
+                        new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE, "a", null),
+                        new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE, "b", null)),
+                "snapshot-0", null));
+    }
+
     private static ObservationPollAttempt complete(int index, Instant at, String ref) {
         return new ObservationPollAttempt(index, at, at.plusMillis(5),
                 ObservationPollAttempt.Status.COMPLETE, at,
