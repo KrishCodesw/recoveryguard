@@ -301,8 +301,7 @@ public final class KafkaMetadataSnapshotCollector {
                     FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                     features, metadata.finalizedFeaturesEpoch().orElse(null), null);
         } catch (RuntimeException exception) {
-            Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
-                    ? exception.getCause() : exception;
+            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             String reason = cause.getClass().getSimpleName() + ": "
                     + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
             return FeatureMetadataEvidence.error(observedAt, source.id(), reason);
