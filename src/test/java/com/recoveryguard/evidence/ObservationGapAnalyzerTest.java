@@ -32,10 +32,10 @@ class ObservationGapAnalyzerTest {
                 new ObservationGapPolicy(Duration.ofMillis(200), null),
                 T0.plusSeconds(6)).isEmpty());
 
-        var idleGap = complete(1, T0.plusSeconds(1), "idle-gap-snapshot");
+        var idleGap = complete(1, T0.plusSeconds(2), "idle-gap-snapshot");
         assertTrue(ObservationGapAnalyzer.analyze(List.of(complete(0, T0, "first"), idleGap),
                 new ObservationGapPolicy(Duration.ofMillis(200), null),
-                T0.plusSeconds(2)).stream()
+                T0.plusSeconds(3)).stream()
                 .anyMatch(finding -> finding.type() == ObservationGapFinding.Type.MISSING_POLL));
     }
 
