@@ -122,7 +122,7 @@ public final class SQLiteEvidenceStore {
                             sequence INTEGER NOT NULL CHECK (sequence > 0),
                             observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
                             entry_type TEXT NOT NULL CHECK (
-                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT')
+                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'UNCLASSIFIED_CHANGE')
                             ),
                             observed_at TEXT NOT NULL,
                             occurred_at TEXT,
@@ -137,6 +137,7 @@ public final class SQLiteEvidenceStore {
                                 ON DELETE RESTRICT
                         )
                         """);
+                migrateTimelineEntryTypes(connection);
                 statement.execute("""
                         CREATE INDEX IF NOT EXISTS idx_timeline_entries_observation
                         ON timeline_entries(investigation_id, observation_index, sequence)
@@ -177,6 +178,57 @@ public final class SQLiteEvidenceStore {
             }
         } catch (IOException | SQLException exception) {
             throw new PersistenceException("Could not initialize SQLite evidence database", exception);
+        }
+    }
+
+    /**
+     * Rebuilds the timeline table when an older schema does not accept the
+     * additive UNCLASSIFIED_CHANGE entry type. Existing rows and hashes are copied unchanged.
+     */
+    private static void migrateTimelineEntryTypes(Connection connection) throws SQLException {
+        String definition;
+        try (PreparedStatement query = connection.prepareStatement(
+                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'timeline_entries'");
+             ResultSet result = query.executeQuery()) {
+            if (!result.next()) return;
+            definition = result.getString(1);
+        }
+        if (definition != null && definition.contains("UNCLASSIFIED_CHANGE")) return;
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_update");
+            statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_delete");
+            statement.execute("DROP INDEX IF EXISTS idx_timeline_entries_observation");
+            statement.execute("ALTER TABLE timeline_entries RENAME TO timeline_entries_legacy");
+            statement.execute("""
+                    CREATE TABLE timeline_entries (
+                        investigation_id TEXT NOT NULL,
+                        sequence INTEGER NOT NULL CHECK (sequence > 0),
+                        observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
+                        entry_type TEXT NOT NULL CHECK (
+                            entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'UNCLASSIFIED_CHANGE')
+                        ),
+                        observed_at TEXT NOT NULL,
+                        occurred_at TEXT,
+                        ordering_confidence TEXT NOT NULL CHECK (
+                            ordering_confidence IN ('OBSERVED_ORDER', 'SAME_OBSERVATION', 'UNKNOWN_ORDER')
+                        ),
+                        payload_json TEXT NOT NULL,
+                        payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
+                        PRIMARY KEY (investigation_id, sequence),
+                        FOREIGN KEY (investigation_id, observation_index)
+                            REFERENCES observations(investigation_id, observation_index)
+                            ON DELETE RESTRICT
+                    )
+                    """);
+            statement.execute("""
+                    INSERT INTO timeline_entries
+                    (investigation_id, sequence, observation_index, entry_type, observed_at,
+                     occurred_at, ordering_confidence, payload_json, payload_sha256)
+                    SELECT investigation_id, sequence, observation_index, entry_type, observed_at,
+                           occurred_at, ordering_confidence, payload_json, payload_sha256
+                    FROM timeline_entries_legacy
+                    """);
+            statement.execute("DROP TABLE timeline_entries_legacy");
         }
     }
 
