@@ -167,8 +167,9 @@ Each capture poll is stored independently from the investigation identity. The
 append-only SQLite `poll_attempts` table uses a capture UUID. This supports a
 failed first poll before Kafka cluster identity is known. Each attempt records
 its index, overall start and completion times, status, optional sample time,
-source results, and error detail. Each source result records request start and
-completion times, status, evidence reference, and detail.
+source results, and error detail. Each requested source records request start
+and completion times, status, evidence reference, and detail. Sources that were
+not attempted have no request timestamps.
 
 Core source results cover cluster identity, broker metadata, topic listing,
 partition metadata, and feature metadata. A failed request is FAILED. Sources
