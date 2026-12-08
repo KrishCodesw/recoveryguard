@@ -22,15 +22,30 @@ public record ObservationPollAttempt(
         Objects.requireNonNull(completedAt, "completedAt is required");
         Objects.requireNonNull(status, "status is required");
         if (completedAt.isBefore(startedAt)) throw new IllegalArgumentException("completedAt precedes startedAt");
-        sources = List.copyOf(Objects.requireNonNull(sources, "sources are required"));
-        if (sources.stream().anyMatch(Objects::isNull)) throw new IllegalArgumentException("sources cannot contain null");
+        sources = Objects.requireNonNull(sources, "sources are required").stream()
+                .peek(source -> Objects.requireNonNull(source, "sources cannot contain null"))
+                .sorted(java.util.Comparator.comparing(ObservationSourceResult::source))
+                .toList();
+        if (sources.stream().map(ObservationSourceResult::source).distinct().count() != sources.size()) {
+            throw new IllegalArgumentException("source names must be unique within a poll attempt");
+        }
         if (snapshotRef != null && snapshotRef.isBlank()) throw new IllegalArgumentException("snapshotRef cannot be blank");
         if (error != null && error.isBlank()) throw new IllegalArgumentException("error cannot be blank");
+        if (sampleAt != null && (sampleAt.isBefore(startedAt) || sampleAt.isAfter(completedAt))) {
+            throw new IllegalArgumentException("sampleAt must be within the poll attempt window");
+        }
         if (status == Status.COMPLETE && (sampleAt == null || snapshotRef == null || error != null
+                || sources.isEmpty()
                 || sources.stream().anyMatch(source -> source.status() != ObservationSourceResult.Status.COMPLETE))) {
             throw new IllegalArgumentException("COMPLETE attempt requires a sample, snapshot, and complete sources");
         }
-        if (status == Status.PARTIAL && sampleAt == null) throw new IllegalArgumentException("PARTIAL attempt requires a sample timestamp");
-        if (status == Status.FAILED && error == null) throw new IllegalArgumentException("FAILED attempt requires an error");
+        if (status == Status.PARTIAL && (sampleAt == null || sources.isEmpty()
+                || sources.stream().allMatch(source -> source.status() == ObservationSourceResult.Status.COMPLETE))) {
+            throw new IllegalArgumentException("PARTIAL attempt requires a sample and an incomplete source");
+        }
+        if (status == Status.FAILED && (error == null || snapshotRef != null || sampleAt != null
+                || sources.stream().noneMatch(source -> source.status() == ObservationSourceResult.Status.FAILED))) {
+            throw new IllegalArgumentException("FAILED attempt requires a failure source and no snapshot");
+        }
     }
 }
