@@ -25,17 +25,19 @@ public final class ObservationGapAnalyzer {
         Map<Instant, ObservationPollAttempt> samples = new HashMap<>();
         int previousIndex = -1;
         Instant previousStart = null;
+        Instant previousCompletedAt = null;
         for (ObservationPollAttempt attempt : attempts) {
             if (attempt.attemptIndex() == previousIndex) throw new IllegalArgumentException("duplicate poll attempt index");
             if (previousStart != null && attempt.startedAt().isBefore(previousStart)) {
                 throw new IllegalArgumentException("poll attempts have conflicting start-time order");
             }
-            if (policy.expectedCadence() != null && previousStart != null) {
+            if (policy.expectedCadence() != null && previousStart != null
+                    && previousCompletedAt != null) {
                 long missing = Math.max(0, attempt.attemptIndex() - previousIndex - 1);
                 if (missing > 0) findings.add(finding(ObservationGapFinding.Type.MISSING_POLL,
                         previousIndex + 1, attempt.startedAt(), List.of("poll-attempt:" + previousIndex,
                         "poll-attempt:" + attempt.attemptIndex()), missing + " scheduled poll attempt(s) are missing."));
-                long elapsed = Duration.between(previousStart, attempt.startedAt()).toMillis();
+                long elapsed = Duration.between(previousCompletedAt, attempt.startedAt()).toMillis();
                 long cadence = policy.expectedCadence().toMillis();
                 if (elapsed > cadence * 1.5 && missing == 0) findings.add(finding(
                         ObservationGapFinding.Type.MISSING_POLL, attempt.attemptIndex(), attempt.startedAt(),
@@ -65,6 +67,7 @@ public final class ObservationGapAnalyzer {
             }
             previousIndex = attempt.attemptIndex();
             previousStart = attempt.startedAt();
+            previousCompletedAt = attempt.completedAt();
         }
         return findings.stream().sorted(Comparator.comparing(ObservationGapFinding::observedAt)
                 .thenComparing(f -> f.type().name()).thenComparingInt(ObservationGapFinding::attemptIndex)).toList();
