@@ -14,10 +14,16 @@ class ObservationGapAnalyzerTest {
     @Test
     void reportsMissingPollOnlyWhenCadenceIsConfigured() {
         var attempts = List.of(complete(0, T0, "s0"), complete(2, T0.plusSeconds(2), "s2"));
-        assertTrue(ObservationGapAnalyzer.analyze(attempts,
-                new ObservationGapPolicy(null, null), T0.plusSeconds(2)).isEmpty());
+        assertEquals(1, ObservationGapAnalyzer.analyze(attempts,
+                new ObservationGapPolicy(null, null), T0.plusSeconds(2)).size());
         assertEquals(1, ObservationGapAnalyzer.analyze(attempts,
                 new ObservationGapPolicy(Duration.ofSeconds(1), null), T0.plusSeconds(2)).size());
+        var contiguous = List.of(complete(0, T0, "s0"),
+                complete(1, T0.plusSeconds(3), "s1"));
+        assertTrue(ObservationGapAnalyzer.analyze(contiguous,
+                new ObservationGapPolicy(null, null), T0.plusSeconds(4)).isEmpty());
+        assertEquals(1, ObservationGapAnalyzer.analyze(contiguous,
+                new ObservationGapPolicy(Duration.ofSeconds(1), null), T0.plusSeconds(4)).size());
     }
 
     @Test
