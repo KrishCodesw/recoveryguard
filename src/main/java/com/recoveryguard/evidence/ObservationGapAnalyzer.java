@@ -31,19 +31,20 @@ public final class ObservationGapAnalyzer {
             if (previousStart != null && attempt.startedAt().isBefore(previousStart)) {
                 throw new IllegalArgumentException("poll attempts have conflicting start-time order");
             }
-            if (policy.expectedCadence() != null && previousStart != null
-                    && previousCompletedAt != null) {
+            if (previousStart != null) {
                 long missing = Math.max(0, attempt.attemptIndex() - previousIndex - 1);
                 if (missing > 0) findings.add(finding(ObservationGapFinding.Type.MISSING_POLL,
                         previousIndex + 1, attempt.startedAt(), List.of("poll-attempt:" + previousIndex,
                         "poll-attempt:" + attempt.attemptIndex()), missing + " scheduled poll attempt(s) are missing."));
-                long elapsed = Duration.between(previousCompletedAt, attempt.startedAt()).toMillis();
-                long cadence = policy.expectedCadence().toMillis();
-                long toleratedIdleDelay = Math.max((long) (cadence * 1.5), 1_000L);
-                if (elapsed > toleratedIdleDelay && missing == 0) findings.add(finding(
-                        ObservationGapFinding.Type.MISSING_POLL, attempt.attemptIndex(), attempt.startedAt(),
-                        List.of("poll-attempt:" + previousIndex, "poll-attempt:" + attempt.attemptIndex()),
-                        "Observed poll starts exceed the configured cadence."));
+                if (policy.expectedCadence() != null && previousCompletedAt != null && missing == 0) {
+                    long elapsed = Duration.between(previousCompletedAt, attempt.startedAt()).toMillis();
+                    long cadence = policy.expectedCadence().toMillis();
+                    long toleratedIdleDelay = Math.max((long) (cadence * 1.5), 1_000L);
+                    if (elapsed > toleratedIdleDelay) findings.add(finding(
+                            ObservationGapFinding.Type.MISSING_POLL, attempt.attemptIndex(), attempt.startedAt(),
+                            List.of("poll-attempt:" + previousIndex, "poll-attempt:" + attempt.attemptIndex()),
+                            "Observed poll starts exceed the configured cadence."));
+                }
             }
             if (attempt.status() == ObservationPollAttempt.Status.FAILED) findings.add(finding(
                     ObservationGapFinding.Type.FAILED_POLL, attempt.attemptIndex(), attempt.completedAt(),
