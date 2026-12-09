@@ -46,6 +46,8 @@ public final class KafkaMetadataSnapshotCollector {
     private static final int MAX_TIMEOUT_MS = 120_000;
     private static final Duration ADMIN_CLOSE_TIMEOUT = Duration.ofSeconds(5);
     private static final int MAX_REQUEST_ATTEMPTS = 3;
+    private static final int MAX_TOPICS_PER_SNAPSHOT = 10_000;
+    private static final int MAX_PARTITIONS_PER_SNAPSHOT = 10_000;
     private static final long INITIAL_BACKOFF_MS = 100;
     private final AdminApiFactory adminFactory;
 
@@ -229,6 +231,9 @@ public final class KafkaMetadataSnapshotCollector {
                     timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             if (topicNames == null || topicNames.stream().anyMatch(name -> name == null || name.isBlank())) {
                 throw new IllegalArgumentException("Kafka returned malformed topic names");
+            }
+            if (topicNames.size() > MAX_TOPICS_PER_SNAPSHOT) {
+                throw new IllegalArgumentException("Kafka topic response exceeds the configured snapshot bound");
             }
             topicNames = topicNames.stream().sorted().toList();
 
@@ -431,6 +436,18 @@ public final class KafkaMetadataSnapshotCollector {
             throw new IllegalArgumentException("Kafka metadata collections are required");
         }
 
+        int partitionCount = 0;
+        for (Map.Entry<String, TopicDescription> entry : descriptions.entrySet()) {
+            TopicDescription topic = entry.getValue();
+            if (topic == null || topic.partitions() == null || !entry.getKey().equals(topic.name())) {
+                throw new IllegalArgumentException("Kafka returned malformed topic metadata");
+            }
+            partitionCount = Math.addExact(partitionCount, topic.partitions().size());
+            if (partitionCount > MAX_PARTITIONS_PER_SNAPSHOT) {
+                throw new IllegalArgumentException("Kafka partition response exceeds the configured snapshot bound");
+            }
+        }
+
         Set<Integer> brokerIds = new LinkedHashSet<>();
         for (Node node : nodes) {
             if (node == null) {
@@ -454,7 +471,12 @@ public final class KafkaMetadataSnapshotCollector {
                     if (topic == null) {
                         throw new IllegalArgumentException("topic description cannot be null");
                     }
+                    Set<Integer> seenPartitionIds = new LinkedHashSet<>();
                     for (TopicPartitionInfo partition : topic.partitions()) {
+                        if (partition == null || !seenPartitionIds.add(partition.partition())
+                                || partition.replicas() == null || partition.replicas().isEmpty()) {
+                            throw new IllegalArgumentException("Kafka returned malformed partition metadata");
+                        }
                         Set<Integer> replicas = nodeIds(partition.replicas());
                         Set<Integer> isr = nodeIds(partition.isr());
                         Integer leaderId = partition.leader() == null
