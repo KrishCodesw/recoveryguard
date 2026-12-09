@@ -289,7 +289,7 @@ This section records evidence on the current `main` branches. It is not a claim 
 - [x] Product uses Kafka Admin APIs for cluster, broker, topic, partition, leader, replica, and ISR metadata.
 - [x] Product collects broker rack labels and partition ELR/last-known ELR candidate IDs.
 - [x] Product collects Kafka supported feature ranges, finalized feature ranges, source broker ID, and finalized feature epoch through `DescribeFeatures`.
-- [x] Product persists the extended snapshot data in SQLite evidence schema version 3. Older snapshots without these fields are read as unavailable, not as ELR-disabled.
+- [x] Product persists the extended snapshot data in SQLite evidence schema version 4. Older snapshots without these fields are read as unavailable, not as ELR-disabled.
 - [x] Product has bounded capture, timeline reconstruction, SQLite persistence, stored-evidence hash checks, and a deterministic internal VerdictEngine.
 - [x] Product Maven CI passed 106 tests on current `main` commit `f00daaad` in run [47612092574](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092574).
 - [x] Product Observer integration passed on current `main` commit `f00daaad` in run [47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604). It covered RG-00, RG-01, five RG-06 evaluations, and five RG-08 comparisons.
