@@ -6,6 +6,10 @@ import com.recoveryguard.evidence.PartitionRef;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartitionInfo;
 import org.apache.kafka.clients.admin.TopicDescription;
+import org.apache.kafka.common.KafkaFuture;
+import org.apache.kafka.common.errors.AuthorizationException;
+import org.apache.kafka.common.errors.DisconnectException;
+import org.apache.kafka.common.errors.TimeoutException;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -13,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -100,6 +105,144 @@ class KafkaMetadataSnapshotCollectorTest {
         assertNotNull(result.attempt().error());
         assertTrue(result.attempt().sources().stream().anyMatch(source ->
                 source.status() == com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED));
+    }
+
+    @Test
+    void retriesTransientAdminFailureWithBoundedAttempts() throws Exception {
+        AtomicInteger clusterCalls = new AtomicInteger();
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<String> clusterId() {
+                if (clusterCalls.incrementAndGet() == 1) throw new DisconnectException("temporary disconnect");
+                return KafkaFuture.completedFuture("cluster-1");
+            }
+            @Override public KafkaFuture<java.util.Collection<Node>> nodes() {
+                throw new AuthorizationException("ACL denied");
+            }
+        };
+        KafkaMetadataSnapshotCollector collector = new KafkaMetadataSnapshotCollector(properties -> fake);
+
+        var result = collector.collectWithEvidence(clientProperties(), 500, 0);
+
+        assertEquals(2, clusterCalls.get());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
+                result.attempt().status());
+        assertTrue(result.attempt().error().contains("AuthorizationException"));
+    }
+
+    @Test
+    void authorizationFailureFailsFastAndIsRecorded() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<String> clusterId() {
+                calls.incrementAndGet();
+                throw new AuthorizationException("describe cluster denied");
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertEquals(1, calls.get());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.FAILED,
+                result.attempt().status());
+        assertTrue(result.attempt().error().contains("AuthorizationException"));
+        assertTrue(result.attempt().sources().stream().anyMatch(source ->
+                source.status() == com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED
+                        && source.detail().contains("AuthorizationException")));
+    }
+
+    @Test
+    void retriesTimeoutOnlyThreeTimes() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<String> clusterId() {
+                calls.incrementAndGet();
+                throw new TimeoutException("request timed out");
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertEquals(3, calls.get());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.FAILED,
+                result.attempt().status());
+        assertTrue(result.attempt().error().contains("TimeoutException"));
+    }
+
+    @Test
+    void recordsMalformedFeatureResponseAsPartialNotHealthy() throws Exception {
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<completelyNotUsed> unused() { return null; }
+        };
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertNotNull(result.snapshot());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
+                result.attempt().status());
+        assertTrue(result.attempt().sources().stream().anyMatch(source ->
+                source.source().equals("feature-metadata")
+                        && source.status() == com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED));
+    }
+
+    @Test
+    void overallDeadlineStopsBeforeStartingAnotherAdminRequest() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<String> clusterId() {
+                calls.incrementAndGet();
+                return KafkaFuture.completedFuture("cluster-1");
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0, System.nanoTime() - 1);
+
+        assertEquals(0, calls.get());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.FAILED,
+                result.attempt().status());
+        assertTrue(result.attempt().error().contains("deadline"));
+    }
+
+    @Test
+    void interruptionIsRecordedAndRestoresInterruptFlag() throws Exception {
+        Thread.currentThread().interrupt();
+        try {
+            var result = new KafkaMetadataSnapshotCollector(properties -> new FakeAdmin())
+                    .collectWithEvidence(clientProperties(), 500, 0);
+            assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.FAILED,
+                    result.attempt().status());
+            assertTrue(result.attempt().error().contains("interrupted"));
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    private static Properties clientProperties() {
+        Properties properties = new Properties();
+        properties.setProperty("bootstrap.servers", "localhost:9092");
+        return properties;
+    }
+
+    private static class FakeAdmin implements KafkaMetadataSnapshotCollector.AdminApi {
+        @Override public KafkaFuture<String> clusterId() {
+            return KafkaFuture.completedFuture("cluster-1");
+        }
+        @Override public KafkaFuture<java.util.Collection<Node>> nodes() {
+            return KafkaFuture.completedFuture(List.of(new Node(1, "broker-1", 9092)));
+        }
+        @Override public KafkaFuture<java.util.Collection<String>> topicNames() {
+            return KafkaFuture.completedFuture(List.of());
+        }
+        @Override public KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
+                java.util.Collection<String> names) {
+            return KafkaFuture.completedFuture(Map.of());
+        }
+        @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata(int nodeId) {
+            return KafkaFuture.completedFuture(null);
+        }
+        @Override public void close(java.time.Duration timeout) { }
     }
 
     @Test
