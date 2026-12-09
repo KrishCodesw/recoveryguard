@@ -46,8 +46,11 @@ public final class KafkaMetadataSnapshotCollector {
     private static final int MAX_TIMEOUT_MS = 120_000;
     private static final Duration ADMIN_CLOSE_TIMEOUT = Duration.ofSeconds(5);
     private static final int MAX_REQUEST_ATTEMPTS = 3;
+    private static final int MAX_BROKERS_PER_SNAPSHOT = 1_000;
     private static final int MAX_TOPICS_PER_SNAPSHOT = 5_000;
     private static final int MAX_PARTITIONS_PER_SNAPSHOT = 5_000;
+    private static final int MAX_PARTITION_MEMBERSHIP_ENTRIES = 50_000;
+    private static final int MAX_FEATURES_PER_SNAPSHOT = 1_000;
     private static final long INITIAL_BACKOFF_MS = 100;
     private final AdminApiFactory adminFactory;
 
@@ -227,6 +230,7 @@ public final class KafkaMetadataSnapshotCollector {
             Collection<Node> nodes = await("broker-metadata", "describeCluster.nodes",
                     admin::nodes, timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             if (clusterId == null || clusterId.isBlank() || nodes == null || nodes.isEmpty()
+                    || nodes.size() > MAX_BROKERS_PER_SNAPSHOT
                     || nodes.stream().anyMatch(java.util.Objects::isNull)) {
                 throw new IllegalArgumentException("Kafka returned malformed cluster identity or broker metadata");
             }
@@ -393,8 +397,10 @@ public final class KafkaMetadataSnapshotCollector {
                     "feature-metadata", "describeFeatures.node-" + source.id(),
                     () -> admin.featureMetadata(source.id()),
                     timeoutMs, deadlineNanos, sourceResults, attemptIndex);
-            if (metadata.supportedFeatures() == null || metadata.finalizedFeatures() == null) {
-                throw new IllegalArgumentException("Kafka returned incomplete feature metadata");
+            if (metadata.supportedFeatures() == null || metadata.finalizedFeatures() == null
+                    || metadata.supportedFeatures().size() > MAX_FEATURES_PER_SNAPSHOT
+                    || metadata.finalizedFeatures().size() > MAX_FEATURES_PER_SNAPSHOT) {
+                throw new IllegalArgumentException("Kafka returned incomplete or oversized feature metadata");
             }
             Map<String, KafkaFeatureVersionSnapshot> features = new java.util.TreeMap<>();
             for (Map.Entry<String, SupportedVersionRange> entry : metadata.supportedFeatures().entrySet()) {
@@ -448,7 +454,11 @@ public final class KafkaMetadataSnapshotCollector {
             throw new IllegalArgumentException("Kafka metadata collections are required");
         }
 
+        if (nodes.size() > MAX_BROKERS_PER_SNAPSHOT) {
+            throw new IllegalArgumentException("Kafka broker response exceeds the configured snapshot bound");
+        }
         int partitionCount = 0;
+        int membershipEntries = 0;
         for (Map.Entry<String, TopicDescription> entry : descriptions.entrySet()) {
             TopicDescription topic = entry.getValue();
             if (topic == null || topic.partitions() == null || !entry.getKey().equals(topic.name())) {
@@ -457,6 +467,19 @@ public final class KafkaMetadataSnapshotCollector {
             partitionCount = Math.addExact(partitionCount, topic.partitions().size());
             if (partitionCount > MAX_PARTITIONS_PER_SNAPSHOT) {
                 throw new IllegalArgumentException("Kafka partition response exceeds the configured snapshot bound");
+            }
+            for (TopicPartitionInfo partition : topic.partitions()) {
+                if (partition == null || partition.replicas() == null || partition.replicas().isEmpty()
+                        || partition.isr() == null) {
+                    throw new IllegalArgumentException("Kafka returned malformed partition metadata");
+                }
+                membershipEntries = Math.addExact(membershipEntries,
+                        partition.replicas().size() + partition.isr().size()
+                                + (partition.elr() == null ? 0 : partition.elr().size())
+                                + (partition.lastKnownElr() == null ? 0 : partition.lastKnownElr().size()));
+                if (membershipEntries > MAX_PARTITION_MEMBERSHIP_ENTRIES) {
+                    throw new IllegalArgumentException("Kafka partition membership exceeds the configured snapshot bound");
+                }
             }
         }
 
