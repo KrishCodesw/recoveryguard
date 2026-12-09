@@ -192,6 +192,60 @@ class KafkaMetadataSnapshotCollectorTest {
     }
 
     @Test
+    void marksPartitionSourceFailedWhenTopicDescriptionIsIncomplete() throws Exception {
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<Set<String>> topicNames() {
+                return KafkaFuture.completedFuture(Set.of("orders"));
+            }
+            @Override public KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
+                    java.util.Collection<String> names) {
+                return KafkaFuture.completedFuture(Map.of());
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertNull(result.snapshot());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
+                result.attempt().status());
+        var source = result.attempt().sources().stream()
+                .filter(item -> item.source().equals("partition-metadata"))
+                .findFirst().orElseThrow();
+        assertEquals(com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED, source.status());
+        assertTrue(source.detail().contains("incomplete topic descriptions"));
+    }
+
+    @Test
+    void rejectsPartitionIdGapsAndMarksPartitionSourceFailed() throws Exception {
+        Node broker = new Node(1, "broker-1", 9092);
+        TopicDescription malformedTopic = new TopicDescription("orders", false, List.of(
+                new TopicPartitionInfo(0, broker, List.of(broker), List.of(broker)),
+                new TopicPartitionInfo(2, broker, List.of(broker), List.of(broker))));
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<Set<String>> topicNames() {
+                return KafkaFuture.completedFuture(Set.of("orders"));
+            }
+            @Override public KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
+                    java.util.Collection<String> names) {
+                return KafkaFuture.completedFuture(Map.of("orders", malformedTopic));
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertNull(result.snapshot());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
+                result.attempt().status());
+        var source = result.attempt().sources().stream()
+                .filter(item -> item.source().equals("partition-metadata"))
+                .findFirst().orElseThrow();
+        assertEquals(com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED, source.status());
+        assertTrue(source.detail().contains("missing partition 1"));
+    }
+
+    @Test
     void recordsMalformedFeatureResponseAsPartialNotHealthy() throws Exception {
         FakeAdmin fake = new FakeAdmin();
         var result = new KafkaMetadataSnapshotCollector(properties -> fake)
