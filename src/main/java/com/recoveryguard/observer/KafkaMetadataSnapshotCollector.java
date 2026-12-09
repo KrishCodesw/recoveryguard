@@ -337,7 +337,7 @@ public final class KafkaMetadataSnapshotCollector {
                 if (!retryable || attempt == MAX_REQUEST_ATTEMPTS) break;
                 long backoff = INITIAL_BACKOFF_MS << (attempt - 1);
                 long remaining = deadlineNanos == Long.MAX_VALUE
-                        ? TimeUnit.MILLISECONDS.toNanos(timeoutMs) : deadlineNanos - System.nanoTime();
+                        ? Long.MAX_VALUE : deadlineNanos - System.nanoTime();
                 if (remaining <= TimeUnit.MILLISECONDS.toNanos(backoff)) {
                     lastFailure = new TimeoutException("Overall investigation deadline expired during retry backoff");
                     break;
@@ -348,7 +348,7 @@ public final class KafkaMetadataSnapshotCollector {
                 if (!(exception instanceof RetriableException) || attempt == MAX_REQUEST_ATTEMPTS) break;
                 long backoff = INITIAL_BACKOFF_MS << (attempt - 1);
                 long remaining = deadlineNanos == Long.MAX_VALUE
-                        ? TimeUnit.MILLISECONDS.toNanos(timeoutMs) : deadlineNanos - System.nanoTime();
+                        ? Long.MAX_VALUE : deadlineNanos - System.nanoTime();
                 if (remaining <= TimeUnit.MILLISECONDS.toNanos(backoff)) {
                     lastFailure = new TimeoutException("Overall investigation deadline expired during retry backoff");
                     break;
