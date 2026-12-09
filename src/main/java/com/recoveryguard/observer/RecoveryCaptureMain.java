@@ -272,7 +272,7 @@ public final class RecoveryCaptureMain {
                 "VERIFIED",
                 validation,
                 pollAttempts.stream().anyMatch(a -> a.status() != ObservationPollAttempt.Status.COMPLETE)
-                        ? "DEGRADED" : "HEALTHY",
+                        || !gapFindings.isEmpty() ? "DEGRADED" : "HEALTHY",
                 "NOT_ASSESSED",
                 false,
                 false,
