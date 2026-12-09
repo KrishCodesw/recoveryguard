@@ -172,9 +172,7 @@ class KafkaMetadataSnapshotCollectorTest {
 
     @Test
     void recordsMalformedFeatureResponseAsPartialNotHealthy() throws Exception {
-        FakeAdmin fake = new FakeAdmin() {
-            @Override public KafkaFuture<completelyNotUsed> unused() { return null; }
-        };
+        FakeAdmin fake = new FakeAdmin();
         var result = new KafkaMetadataSnapshotCollector(properties -> fake)
                 .collectWithEvidence(clientProperties(), 500, 0);
 
