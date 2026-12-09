@@ -44,7 +44,7 @@ public final class RecoveryCaptureMain {
     private static final int DEFAULT_INTERVAL_MS = 1_000;
     private static final int DEFAULT_TIMEOUT_MS = 10_000;
     private static final int DEFAULT_DEADLINE_MS = 300_000;
-    private static final int MAX_OBSERVATIONS = 100;
+    private static final int MAX_OBSERVATIONS = 200;
     private static final String PRODUCT_VERSION = "0.1.0-SNAPSHOT";
 
     private RecoveryCaptureMain() {
