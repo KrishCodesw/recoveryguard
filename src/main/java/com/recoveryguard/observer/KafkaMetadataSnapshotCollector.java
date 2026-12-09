@@ -162,6 +162,23 @@ public final class KafkaMetadataSnapshotCollector {
         }
     }
 
+    private static void markSourceFailed(List<ObservationSourceResult> sources,
+                                         String source, String detail) {
+        if (sources == null) return;
+        Instant completedAt = Instant.now();
+        for (int index = 0; index < sources.size(); index++) {
+            ObservationSourceResult existing = sources.get(index);
+            if (existing.source().equals(source)) {
+                Instant startedAt = existing.startedAt() == null ? completedAt : existing.startedAt();
+                sources.set(index, new ObservationSourceResult(source,
+                        ObservationSourceResult.Status.FAILED, null, detail, startedAt, completedAt));
+                return;
+            }
+        }
+        sources.add(new ObservationSourceResult(source, ObservationSourceResult.Status.FAILED,
+                null, detail, completedAt, completedAt));
+    }
+
     private static void ensureFailedSource(List<ObservationSourceResult> sources,
                                            String source, String detail) {
         if (sources.stream().noneMatch(result -> result.status() == ObservationSourceResult.Status.FAILED)) {
@@ -229,19 +246,26 @@ public final class KafkaMetadataSnapshotCollector {
                     admin::clusterId, timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             Collection<Node> nodes = await("broker-metadata", "describeCluster.nodes",
                     admin::nodes, timeoutMs, deadlineNanos, sourceResults, attemptIndex);
-            if (clusterId == null || clusterId.isBlank() || nodes == null || nodes.isEmpty()
-                    || nodes.size() > MAX_BROKERS_PER_SNAPSHOT
+            if (clusterId == null || clusterId.isBlank()) {
+                throw new IllegalArgumentException("Kafka returned malformed cluster identity");
+            }
+            if (nodes == null || nodes.isEmpty() || nodes.size() > MAX_BROKERS_PER_SNAPSHOT
                     || nodes.stream().anyMatch(java.util.Objects::isNull)) {
-                throw new IllegalArgumentException("Kafka returned malformed cluster identity or broker metadata");
+                markSourceFailed(sourceResults, "broker-metadata",
+                        "Kafka returned malformed or oversized broker metadata");
+                throw new IllegalArgumentException("Kafka returned malformed or oversized broker metadata");
             }
 
             Set<String> topicNameSet = await("topic-list", "listTopics.names", admin::topicNames,
                     timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             if (topicNameSet == null || topicNameSet.stream().anyMatch(
                     name -> name == null || name.isBlank())) {
+                markSourceFailed(sourceResults, "topic-list", "Kafka returned malformed topic names");
                 throw new IllegalArgumentException("Kafka returned malformed topic names");
             }
             if (topicNameSet.size() > MAX_TOPICS_PER_SNAPSHOT) {
+                markSourceFailed(sourceResults, "topic-list",
+                        "Kafka topic response exceeds the configured snapshot bound");
                 throw new IllegalArgumentException("Kafka topic response exceeds the configured snapshot bound");
             }
             List<String> topicNames = topicNameSet.stream().sorted().toList();
@@ -264,6 +288,8 @@ public final class KafkaMetadataSnapshotCollector {
                         timeoutMs, deadlineNanos, sourceResults, attemptIndex);
                 if (descriptions == null || !descriptions.keySet().equals(Set.copyOf(requestedTopicNames))
                         || descriptions.values().stream().anyMatch(java.util.Objects::isNull)) {
+                    markSourceFailed(sourceResults, "partition-metadata",
+                            "Kafka returned incomplete topic descriptions");
                     throw new IllegalArgumentException("Kafka returned incomplete topic descriptions");
                 }
             }
@@ -271,7 +297,13 @@ public final class KafkaMetadataSnapshotCollector {
             Instant observedAt = Instant.now();
             FeatureMetadataEvidence featureEvidence = collectFeatureMetadata(
                     admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
-            return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
+            try {
+                return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
+            } catch (IllegalArgumentException exception) {
+                markSourceFailed(sourceResults, "partition-metadata",
+                        "Kafka returned malformed partition metadata: " + exception.getMessage());
+                throw exception;
+            }
         } finally {
             long remainingNanos = deadlineNanos == Long.MAX_VALUE
                     ? ADMIN_CLOSE_TIMEOUT.toNanos()
@@ -428,12 +460,7 @@ public final class KafkaMetadataSnapshotCollector {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             String reason = cause.getClass().getSimpleName() + ": "
                     + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
-            if (sourceResults != null) {
-                sourceResults.removeIf(result -> result.source().equals("feature-metadata"));
-                Instant failedAt = Instant.now();
-                sourceResults.add(new ObservationSourceResult("feature-metadata",
-                        ObservationSourceResult.Status.FAILED, null, reason, failedAt, failedAt));
-            }
+            markSourceFailed(sourceResults, "feature-metadata", reason);
             return FeatureMetadataEvidence.error(observedAt, source.id(), reason);
         }
     }
@@ -474,8 +501,11 @@ public final class KafkaMetadataSnapshotCollector {
             if (partitionCount > MAX_PARTITIONS_PER_SNAPSHOT) {
                 throw new IllegalArgumentException("Kafka partition response exceeds the configured snapshot bound");
             }
+            Set<Integer> topicPartitionIds = new LinkedHashSet<>();
             for (TopicPartitionInfo partition : topic.partitions()) {
-                if (partition == null || partition.replicas() == null || partition.replicas().isEmpty()
+                if (partition == null || partition.partition() < 0
+                        || !topicPartitionIds.add(partition.partition())
+                        || partition.replicas() == null || partition.replicas().isEmpty()
                         || partition.isr() == null) {
                     throw new IllegalArgumentException("Kafka returned malformed partition metadata");
                 }
@@ -485,6 +515,13 @@ public final class KafkaMetadataSnapshotCollector {
                                 + (partition.lastKnownElr() == null ? 0 : partition.lastKnownElr().size()));
                 if (membershipEntries > MAX_PARTITION_MEMBERSHIP_ENTRIES) {
                     throw new IllegalArgumentException("Kafka partition membership exceeds the configured snapshot bound");
+                }
+            }
+            for (int expectedPartitionId = 0;
+                    expectedPartitionId < topic.partitions().size(); expectedPartitionId++) {
+                if (!topicPartitionIds.contains(expectedPartitionId)) {
+                    throw new IllegalArgumentException("Kafka returned a partition ID gap for topic "
+                            + topic.name() + ": missing partition " + expectedPartitionId);
                 }
             }
         }
