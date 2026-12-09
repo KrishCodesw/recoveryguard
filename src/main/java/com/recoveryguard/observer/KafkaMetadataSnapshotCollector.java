@@ -148,9 +148,11 @@ public final class KafkaMetadataSnapshotCollector {
                     + (exception.getMessage() == null ? "no message returned" : exception.getMessage());
             ensureFailedSource(sources, "metadata-client", detail);
             completeUnattemptedSources(sources, detail);
+            ObservationPollAttempt.Status status = sources.stream().anyMatch(
+                    source -> source.status() == ObservationSourceResult.Status.COMPLETE)
+                    ? ObservationPollAttempt.Status.PARTIAL : ObservationPollAttempt.Status.FAILED;
             ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    Instant.now(), ObservationPollAttempt.Status.FAILED, null,
-                    sources, null, detail);
+                    Instant.now(), status, null, sources, null, detail);
             return new PollCollectionResult(null, attempt);
         }
     }
@@ -411,6 +413,12 @@ public final class KafkaMetadataSnapshotCollector {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             String reason = cause.getClass().getSimpleName() + ": "
                     + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
+            if (sourceResults != null) {
+                sourceResults.removeIf(result -> result.source().equals("feature-metadata"));
+                Instant failedAt = Instant.now();
+                sourceResults.add(new ObservationSourceResult("feature-metadata",
+                        ObservationSourceResult.Status.FAILED, null, reason, failedAt, failedAt));
+            }
             return FeatureMetadataEvidence.error(observedAt, source.id(), reason);
         }
     }
