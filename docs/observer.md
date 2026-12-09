@@ -100,7 +100,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 - The Admin client closes after each poll. Its close wait is limited to five seconds.
 - SQLite connections are opened for one store operation and closed by try-with-resources.
 - A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. Different database paths use separate locks and evidence.
-- A capture is limited to 100 observations, 10000 topics, and 10000 partitions per snapshot. These limits bound retained capture history and metadata size.
+- A capture is limited to 200 observations, 5000 topics, and 5000 partitions per snapshot. These limits bound retained capture history and metadata size.
 - `observerHealth` reports the collection process. `kafkaHealth` is `NOT_ASSESSED`; successful metadata collection does not prove Kafka is healthy.
 ## 4. TLS and SASL
 
