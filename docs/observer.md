@@ -94,12 +94,12 @@ mvn --batch-mode --no-transfer-progress exec:java \
 ## 4. Runtime resilience
 
 - Each Admin API request has its own timeout. The collector retries a transient timeout or Kafka retriable error at most three times. Backoff is 100 ms, then 200 ms.
-- The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline.
+- The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline. If the deadline expires before a scheduled poll starts, the collector does not create an Admin client. It records that poll and all later scheduled polls as failed scheduler attempts.
 - Authorization failures are not retried. The failed source and exception type are retained in the poll evidence.
 - A null, malformed, or incomplete response is not converted to an empty collection. The affected source is marked failed. If earlier sources completed, the poll is marked partial. A partial poll cannot support a healthy observer status.
 - The Admin client closes after each poll. Its close wait uses the remaining investigation deadline and is capped at five seconds. After the deadline, the client receives an immediate-close request.
 - SQLite connections are opened for one store operation and closed by try-with-resources.
-- A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. Different database paths use separate locks and evidence.
+- A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. The lock uses the canonical database target, so database symlinks and parent-directory symlinks cannot create separate locks for the same SQLite file. Different database paths use separate locks and evidence.
 - A capture is limited to 200 observations. Each snapshot is limited to 1000 brokers, 5000 topics, 5000 partitions, 50000 partition-membership entries, and 1000 feature entries. These limits bound retained capture history and metadata size.
 - `observerHealth` reports the collection process. `kafkaHealth` is `NOT_ASSESSED`; successful metadata collection does not prove Kafka is healthy.
 ## 5. TLS and SASL
