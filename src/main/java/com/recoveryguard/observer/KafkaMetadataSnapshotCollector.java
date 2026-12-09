@@ -103,6 +103,9 @@ public final class KafkaMetadataSnapshotCollector {
         Instant startedAt = Instant.now();
         List<ObservationSourceResult> sources = new java.util.ArrayList<>();
         try {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Capture thread was already interrupted");
+            }
             ClusterMetadataSnapshot snapshot =
                     collectInternal(clientProperties, timeoutMs, sources, attemptIndex, deadlineNanos);
             if (sources.stream().noneMatch(source -> source.source().equals("feature-metadata"))) {
@@ -322,7 +325,15 @@ public final class KafkaMetadataSnapshotCollector {
                 Thread.sleep(backoff);
             } catch (RuntimeException exception) {
                 lastFailure = exception;
-                break;
+                if (!(exception instanceof RetriableException) || attempt == MAX_REQUEST_ATTEMPTS) break;
+                long backoff = INITIAL_BACKOFF_MS << (attempt - 1);
+                long remaining = deadlineNanos == Long.MAX_VALUE
+                        ? TimeUnit.MILLISECONDS.toNanos(timeoutMs) : deadlineNanos - System.nanoTime();
+                if (remaining <= TimeUnit.MILLISECONDS.toNanos(backoff)) {
+                    lastFailure = new TimeoutException("Overall investigation deadline expired during retry backoff");
+                    break;
+                }
+                Thread.sleep(backoff);
             }
         }
         String detail = "Kafka Admin operation '" + operation + "' failed after bounded attempts: "
