@@ -85,6 +85,7 @@ public final class RecoveryCaptureMain {
         UUID captureId = null;
         SQLiteEvidenceStore store = null;
         UUID investigationId = null;
+        int lastPersistedAttemptIndex = -1;
         try (CaptureLock ignored = CaptureLock.acquire(options.database())) {
             store = new SQLiteEvidenceStore(options.database(), PRODUCT_VERSION);
             store.initialize();
@@ -106,6 +107,7 @@ public final class RecoveryCaptureMain {
                 KafkaMetadataSnapshotCollector.PollCollectionResult poll =
                         collector.collectWithEvidence(properties, options.timeoutMs(), index, deadlineNanos);
                 store.appendPollAttempt(captureId, poll.attempt());
+                lastPersistedAttemptIndex = index;
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException("Interrupted poll attempt was retained");
                 }
@@ -173,6 +175,22 @@ public final class RecoveryCaptureMain {
             }
             return 0;
         } catch (InterruptedException exception) {
+            if (store != null && captureId != null
+                    && lastPersistedAttemptIndex + 1 < options.observations()) {
+                Instant interruptedAt = Instant.now();
+                String detail = "Capture was interrupted before the next scheduled poll.";
+                try {
+                    store.appendPollAttempt(captureId, new ObservationPollAttempt(
+                            lastPersistedAttemptIndex + 1, interruptedAt, interruptedAt,
+                            ObservationPollAttempt.Status.FAILED, null,
+                            List.of(new com.recoveryguard.evidence.ObservationSourceResult(
+                                    "poll-scheduler",
+                                    com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
+                                    null, detail)), null, detail));
+                } catch (RuntimeException persistenceFailure) {
+                    error.println("Could not retain the interrupted poll: " + persistenceFailure.getMessage());
+                }
+            }
             if (store != null && investigationId != null) {
                 try { store.interruptInvestigation(investigationId); }
                 catch (RuntimeException persistenceFailure) {
