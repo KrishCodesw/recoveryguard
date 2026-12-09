@@ -3,6 +3,9 @@ package com.recoveryguard.engine;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
+import com.recoveryguard.evidence.ObservationGapPolicy;
+import com.recoveryguard.evidence.ObservationPollAttempt;
+import com.recoveryguard.evidence.ObservationSourceResult;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
 import com.recoveryguard.evidence.RecoveryTimelineReconstructor;
@@ -178,6 +181,71 @@ class RecoveryEvidenceEvaluatorTest {
         assertEquals(Outcome.INCONCLUSIVE,
                 check(result, "METADATA_FINAL_LEADER_IN_ISR").outcome());
         assertEquals(List.of(), result.provenRecoveryFailureCheckIds());
+    }
+
+    @Test
+    void unclassifiedMetadataChangeBlocksPositiveRecoveryProof() {
+        List<ClusterMetadataSnapshot> changed = List.of(
+                new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT, Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 2, 3), Set.of(1, 2, 3)))),
+                new ClusterMetadataSnapshot(CLUSTER_ID, FINAL_AT, Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 3), Set.of(1, 3)))));
+        RecoveryTimeline changedTimeline = new RecoveryTimelineReconstructor().reconstruct(changed);
+        VerdictResult result = decide(changed, changedTimeline, true, 2, CLUSTER_ID);
+
+        assertEquals(Outcome.INCONCLUSIVE,
+                check(result, "UNCLASSIFIED_METADATA_CHANGE").outcome());
+        assertEquals(Outcome.INCONCLUSIVE,
+                check(result, "METADATA_FINAL_LEADER_IN_ISR").outcome());
+        assertEquals(Verdict.INCONCLUSIVE, result.verdict());
+    }
+
+    @Test
+    void provenInvariantViolationRetainsPrecedenceWithUnclassifiedChange() {
+        List<ClusterMetadataSnapshot> changed = List.of(
+                new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT, Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 2, 3), Set.of(1, 2, 3))),
+                        Map.of(1, "rack-a")),
+                new ClusterMetadataSnapshot(CLUSTER_ID, FINAL_AT, Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                2, Set.of(1, 2, 3), Set.of(1, 3))),
+                        Map.of(1, "rack-b")));
+        RecoveryTimeline changedTimeline = new RecoveryTimelineReconstructor().reconstruct(changed);
+        VerdictResult result = decide(changed, changedTimeline, true, 2, CLUSTER_ID);
+
+        assertEquals(Outcome.VIOLATION_PROVEN,
+                check(result, "METADATA_FINAL_LEADER_IN_ISR").outcome());
+        assertEquals(Verdict.RECOVERY_FAILURE, result.verdict());
+    }
+
+    @Test
+    void pollFailureMakesDependentChecksInconclusive() {
+        List<ClusterMetadataSnapshot> snapshots = snapshots(
+                CLUSTER_ID, new PartitionMetadataSnapshot(1, Set.of(1, 2, 3), Set.of(1, 2, 3)));
+        ObservationPollAttempt failed = new ObservationPollAttempt(0, FIRST_AT,
+                FIRST_AT.plusMillis(10), ObservationPollAttempt.Status.FAILED, null,
+                List.of(new ObservationSourceResult("metadata",
+                        ObservationSourceResult.Status.FAILED, null, "timeout")),
+                null, "timeout");
+        ObservationPollAttempt complete = new ObservationPollAttempt(1, FINAL_AT,
+                FINAL_AT.plusMillis(10), ObservationPollAttempt.Status.COMPLETE, FINAL_AT,
+                List.of(new ObservationSourceResult("cluster",
+                        ObservationSourceResult.Status.COMPLETE, "cluster-ref", null)),
+                "observation:1", null);
+        List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluateWithObservationAttempts(
+                INVESTIGATION_ID, CLUSTER_ID, true, true, 2, snapshots,
+                timeline(CLUSTER_ID, snapshots), null, List.of(failed, complete),
+                new ObservationGapPolicy(null, null), FINAL_AT.plusSeconds(1));
+        VerdictResult result = VerdictEngine.decide(checks);
+
+        assertEquals(Outcome.INCONCLUSIVE,
+                check(result, "EVIDENCE_OBSERVATION_GAPS").outcome());
+        assertEquals(Outcome.INCONCLUSIVE,
+                check(result, "METADATA_FINAL_LEADER_PRESENT").outcome());
+        assertEquals(Verdict.INCONCLUSIVE, result.verdict());
     }
 
     private static VerdictResult decide(

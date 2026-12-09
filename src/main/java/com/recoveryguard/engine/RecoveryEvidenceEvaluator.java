@@ -128,9 +128,13 @@ public final class RecoveryEvidenceEvaluator {
                 coverageEvidenceRefs(investigationRef, snapshotRefs, timeline),
                 List.of(SNAPSHOT_LIMITATION));
 
+        CheckResult unclassifiedChangeCheck = evaluateUnclassifiedChanges(
+                investigationId, snapshots, timeline);
         boolean metadataEvidenceUsable = captureOutcome == Outcome.PASS
                 && identityStable
                 && observationCoverageComplete;
+        boolean positiveMetadataEvidenceUsable = metadataEvidenceUsable
+                && unclassifiedChangeCheck.outcome() == Outcome.PASS;
 
         List<PartitionRef> inScopePartitions = snapshots.isEmpty()
                 ? List.of()
@@ -139,25 +143,110 @@ public final class RecoveryEvidenceEvaluator {
                         .toList();
 
         CheckResult leaderPresentCheck = evaluateFinalLeaderPresence(
-                investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
+                investigationId, snapshots, inScopePartitions, positiveMetadataEvidenceUsable);
         CheckResult leaderInIsrCheck = evaluateFinalLeaderInIsr(
                 investigationId, snapshots, inScopePartitions, metadataEvidenceUsable);
         CheckResult transitionObservedCheck = evaluateRecoveryTransitionObserved(
-                snapshots, timeline, snapshotRefs, metadataEvidenceUsable);
+                snapshots, timeline, snapshotRefs, positiveMetadataEvidenceUsable);
 
         List<CheckResult> results = new ArrayList<>(List.of(
                 captureCheck,
                 identityCheck,
                 coverageCheck,
+                unclassifiedChangeCheck,
                 transitionObservedCheck,
                 leaderPresentCheck,
                 leaderInIsrCheck));
 
+        if (unclassifiedChangeCheck.outcome() != Outcome.PASS) {
+            List<CheckResult> guarded = new ArrayList<>();
+            for (CheckResult check : results) {
+                if (check.kind() == Kind.RECOVERY_PROOF
+                        && check.outcome() != Outcome.VIOLATION_PROVEN) {
+                    List<String> limitations = new ArrayList<>(check.limitations());
+                    limitations.add("Unclassified metadata changes prevent a positive recovery claim.");
+                    guarded.add(new CheckResult(check.checkId(), check.kind(), check.required(),
+                            Outcome.INCONCLUSIVE, check.evidenceRefs(), limitations));
+                } else {
+                    guarded.add(check);
+                }
+            }
+            results = guarded;
+        }
         if (recordEvidence != null) {
             results.add(new RecordIntegrityEvidenceEvaluator()
                     .evaluate(expectedClusterId, recordEvidence));
         }
         return List.copyOf(results);
+    }
+
+    /** Evaluates metadata evidence with a poll ledger. Gaps block positive claims, not proven violations. */
+    public List<CheckResult> evaluateWithObservationAttempts(
+            String investigationId, String expectedClusterId, boolean captureCompleted,
+            boolean evidenceIntegrityVerified, int expectedObservationCount,
+            List<ClusterMetadataSnapshot> snapshots, RecoveryTimeline timeline,
+            LoadedRecordIntegrityEvidence recordEvidence,
+            List<com.recoveryguard.evidence.ObservationPollAttempt> attempts,
+            com.recoveryguard.evidence.ObservationGapPolicy policy, java.time.Instant evaluatedAt) {
+        List<CheckResult> base = evaluate(investigationId, expectedClusterId, captureCompleted,
+                evidenceIntegrityVerified, expectedObservationCount, snapshots, timeline, recordEvidence);
+        List<com.recoveryguard.evidence.ObservationGapFinding> findings =
+                com.recoveryguard.evidence.ObservationGapAnalyzer.analyze(attempts, policy, evaluatedAt);
+        List<String> refs = findings.stream().flatMap(f -> f.evidenceRefs().stream())
+                .distinct().sorted().toList();
+        List<CheckResult> adjusted = new ArrayList<>();
+        for (CheckResult check : base) {
+            boolean dependent = check.kind() == Kind.RECOVERY_PROOF
+                    || check.checkId().equals("EVIDENCE_OBSERVATION_COVERAGE")
+                    || check.checkId().equals("UNCLASSIFIED_METADATA_CHANGE");
+            if (dependent && check.outcome() != Outcome.VIOLATION_PROVEN
+                    && check.outcome() != Outcome.ERROR && check.outcome() != Outcome.WARN) {
+                List<String> evidence = new ArrayList<>(check.evidenceRefs());
+                evidence.addAll(refs);
+                List<String> limits = new ArrayList<>(check.limitations());
+                limits.add("Observation gaps make this check inconclusive: "
+                        + findings.stream().map(f -> f.type().name()).distinct().sorted().toList());
+                adjusted.add(new CheckResult(check.checkId(), check.kind(), check.required(),
+                        Outcome.INCONCLUSIVE, evidence.stream().distinct().sorted().toList(), limits));
+            } else adjusted.add(check);
+        }
+        adjusted.add(new CheckResult("EVIDENCE_OBSERVATION_GAPS", Kind.EVIDENCE_GATE, true,
+                findings.isEmpty() ? Outcome.PASS : Outcome.INCONCLUSIVE, refs,
+                findings.isEmpty()
+                        ? List.of("No gap was detected within the configured poll schedule and sample-age limits.")
+                        : findings.stream().map(f -> f.type().name() + ": " + f.detail())
+                                .distinct().sorted().toList()));
+        return List.copyOf(adjusted);
+    }
+
+    private static CheckResult evaluateUnclassifiedChanges(
+            String investigationId,
+            List<ClusterMetadataSnapshot> snapshots,
+            RecoveryTimeline timeline) {
+        List<String> refs = new ArrayList<>(snapshotRefs(investigationId, snapshots.size()));
+        List<String> unclassifiedEntries = timeline.entries().stream()
+                .filter(entry -> entry.event() != null
+                        && entry.event().signal() == RecoverySignal.UNCLASSIFIED_CHANGE)
+                .map(entry -> "timeline-entry:" + entry.sequence())
+                .sorted()
+                .toList();
+        refs.addAll(unclassifiedEntries);
+        if (unclassifiedEntries.isEmpty()) {
+            return new CheckResult(
+                    "UNCLASSIFIED_METADATA_CHANGE",
+                    Kind.EVIDENCE_GATE,
+                    true,
+                    Outcome.PASS,
+                    refs,
+                    List.of("No unclassified metadata difference was found between the supplied snapshots."));
+        }
+        return new CheckResult(
+                "UNCLASSIFIED_METADATA_CHANGE",
+                Kind.EVIDENCE_GATE,
+                true,
+                Outcome.INCONCLUSIVE,
+                refs,
+                List.of("A metadata difference has no classified transition detector. Both source snapshots are retained; no transition or cause is inferred."));
     }
 
     private static CheckResult evaluateRecoveryTransitionObserved(

@@ -48,6 +48,12 @@ Only required `RECOVERY_PROOF` and `EVIDENCE_GATE` checks affect the recovery ve
 
 A proven recovery failure takes precedence over a later execution error. An evidence gate alone cannot prove that Kafka recovered correctly.
 
+### Observation-window and unclassified-change gate
+
+The required `UNCLASSIFIED_METADATA_CHANGE` evidence gate is `INCONCLUSIVE` when two snapshots differ in a field that has no classified detector. The check references the investigation snapshots and the unclassified timeline entries. The snapshots remain the source evidence; the event does not claim a transition or cause.
+
+A missing poll index, failed poll, partial source result, conflicting sample, or stale sample must block recovery checks that depend on that observation window. The capture path persists poll attempts in SQLite schema v4, records per-Admin-API source status and request timing, and evaluates configured cadence and maximum sample age. The required `EVIDENCE_OBSERVATION_GAPS` gate is always emitted. It is PASS only when no configured rule finds a gap; otherwise it is INCONCLUSIVE. Dependent recovery proofs are INCONCLUSIVE unless a violation is already proven. Cadence inference uses the idle delay after the previous poll completes.
+
 ## 5. Data-integrity decision behaviour
 
 Only required `INTEGRITY_PROOF` checks affect the data-integrity verdict, except that a proven integrity violation is never ignored.

@@ -79,6 +79,24 @@ class RecoveryTimelineReconstructorTest {
     }
 
     @Test
+    void recordsUnclassifiedChangeAfterBothSourceSnapshots() {
+        var first = new ClusterMetadataSnapshot("cluster-1", t1, Set.of(1, 2, 3),
+                Map.of(orders0, partition(1, Set.of(1, 2), Set.of(1))));
+        var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3),
+                Map.of(orders0, partition(1, Set.of(1, 3), Set.of(1))));
+
+        RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
+
+        assertEquals(TimelineEntryType.SNAPSHOT, timeline.entries().get(0).type());
+        assertEquals(TimelineEntryType.SNAPSHOT, timeline.entries().get(1).type());
+        assertEquals(TimelineEntryType.UNCLASSIFIED_CHANGE, timeline.entries().get(2).type());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, timeline.entries().get(2).event().signal());
+        assertEquals(1, timeline.entries().get(2).observationIndex());
+        assertEquals(first, timeline.entries().get(0).snapshot());
+        assertEquals(second, timeline.entries().get(1).snapshot());
+    }
+
+    @Test
     void rejectsEmptyInput() {
         assertThrows(IllegalArgumentException.class, () -> reconstructor.reconstruct(List.of()));
     }
