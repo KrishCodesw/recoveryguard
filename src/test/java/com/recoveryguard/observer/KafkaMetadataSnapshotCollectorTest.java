@@ -174,6 +174,23 @@ class KafkaMetadataSnapshotCollectorTest {
     }
 
     @Test
+    void recordsMalformedFirstAdminResponseAsPartialWithoutSnapshot() throws Exception {
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<String> clusterId() {
+                return KafkaFuture.completedFuture(null);
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertNull(result.snapshot());
+        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
+                result.attempt().status());
+        assertTrue(result.attempt().error().contains("IllegalArgumentException"));
+    }
+
+    @Test
     void recordsMalformedFeatureResponseAsPartialNotHealthy() throws Exception {
         FakeAdmin fake = new FakeAdmin();
         var result = new KafkaMetadataSnapshotCollector(properties -> fake)
