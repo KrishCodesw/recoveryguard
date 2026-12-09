@@ -233,8 +233,8 @@ class KafkaMetadataSnapshotCollectorTest {
         @Override public KafkaFuture<java.util.Collection<Node>> nodes() {
             return KafkaFuture.completedFuture(List.of(new Node(1, "broker-1", 9092)));
         }
-        @Override public KafkaFuture<java.util.Collection<String>> topicNames() {
-            return KafkaFuture.completedFuture(List.of());
+        @Override public KafkaFuture<Set<String>> topicNames() {
+            return KafkaFuture.completedFuture(Set.of());
         }
         @Override public KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
                 java.util.Collection<String> names) {
