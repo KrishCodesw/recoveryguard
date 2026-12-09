@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -207,17 +208,20 @@ class KafkaMetadataSnapshotCollectorTest {
     @Test
     void overallDeadlineStopsBeforeStartingAnotherAdminRequest() throws Exception {
         AtomicInteger calls = new AtomicInteger();
+        AtomicReference<java.time.Duration> closeTimeout = new AtomicReference<>();
         FakeAdmin fake = new FakeAdmin() {
             @Override public KafkaFuture<String> clusterId() {
                 calls.incrementAndGet();
                 return KafkaFuture.completedFuture("cluster-1");
             }
+            @Override public void close(java.time.Duration timeout) { closeTimeout.set(timeout); }
         };
 
         var result = new KafkaMetadataSnapshotCollector(properties -> fake)
                 .collectWithEvidence(clientProperties(), 500, 0, System.nanoTime() - 1);
 
         assertEquals(0, calls.get());
+        assertEquals(java.time.Duration.ZERO, closeTimeout.get());
         assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.FAILED,
                 result.attempt().status());
         assertTrue(result.attempt().error().contains("deadline"));
