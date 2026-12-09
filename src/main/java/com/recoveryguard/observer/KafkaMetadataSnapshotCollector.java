@@ -247,6 +247,8 @@ public final class KafkaMetadataSnapshotCollector {
             Collection<Node> nodes = await("broker-metadata", "describeCluster.nodes",
                     admin::nodes, timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             if (clusterId == null || clusterId.isBlank()) {
+                markSourceFailed(sourceResults, "cluster-identity",
+                        "Kafka returned malformed cluster identity");
                 throw new IllegalArgumentException("Kafka returned malformed cluster identity");
             }
             if (nodes == null || nodes.isEmpty() || nodes.size() > MAX_BROKERS_PER_SNAPSHOT
