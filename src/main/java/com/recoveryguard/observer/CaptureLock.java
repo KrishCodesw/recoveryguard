@@ -40,6 +40,9 @@ final class CaptureLock implements AutoCloseable {
                 channel.close();
                 throw new IllegalStateException(
                         "Another RecoveryGuard capture is active for this evidence database", exception);
+            } catch (IOException exception) {
+                channel.close();
+                throw exception;
             } catch (RuntimeException exception) {
                 channel.close();
                 throw exception;
