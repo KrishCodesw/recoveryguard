@@ -40,10 +40,8 @@ public record ObservationPollAttempt(
             throw new IllegalArgumentException("COMPLETE attempt requires a sample, snapshot, and complete sources");
         }
         if (status == Status.PARTIAL && (sources.isEmpty()
-                || sources.stream().allMatch(source -> source.status() == ObservationSourceResult.Status.COMPLETE)
-                || (sampleAt == null) != (snapshotRef == null))) {
-            throw new IllegalArgumentException(
-                    "PARTIAL attempt requires an incomplete source and matching optional sample/snapshot references");
+                || sources.stream().allMatch(source -> source.status() == ObservationSourceResult.Status.COMPLETE))) {
+            throw new IllegalArgumentException("PARTIAL attempt requires an incomplete source");
         }
         if (status == Status.FAILED && (error == null || snapshotRef != null || sampleAt != null
                 || sources.stream().noneMatch(source -> source.status() == ObservationSourceResult.Status.FAILED))) {
