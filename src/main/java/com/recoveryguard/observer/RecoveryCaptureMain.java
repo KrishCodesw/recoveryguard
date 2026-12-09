@@ -374,7 +374,7 @@ public final class RecoveryCaptureMain {
     private static void usage(java.io.PrintStream output) {
         output.println("Usage: RecoveryCaptureMain --bootstrap-server <host:port[,host:port...]>");
         output.println("       [--client-config <properties-file>] [--database <sqlite-file>]");
-        output.println("       [--observations <2..1000>] [--interval-ms <0..600000>]");
+        output.println("       [--observations <2..200>] [--interval-ms <0..600000>]");
         output.println("       [--timeout-ms <100..120000>] [--deadline-ms <timeout..3600000>]");
         output.println("       [--max-sample-age-ms <0..3600000>]");
         output.println("       [--report <json-file>]");
