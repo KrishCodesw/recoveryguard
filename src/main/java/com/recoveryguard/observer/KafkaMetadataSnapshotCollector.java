@@ -57,7 +57,7 @@ public final class KafkaMetadataSnapshotCollector {
     interface AdminApi {
         org.apache.kafka.common.KafkaFuture<String> clusterId();
         org.apache.kafka.common.KafkaFuture<Collection<Node>> nodes();
-        org.apache.kafka.common.KafkaFuture<Collection<String>> topicNames();
+        org.apache.kafka.common.KafkaFuture<Set<String>> topicNames();
         org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(Collection<String> names);
         org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId);
         void close(Duration timeout);
@@ -80,7 +80,7 @@ public final class KafkaMetadataSnapshotCollector {
         @Override public org.apache.kafka.common.KafkaFuture<Collection<Node>> nodes() {
             return delegate.describeCluster().nodes();
         }
-        @Override public org.apache.kafka.common.KafkaFuture<Collection<String>> topicNames() {
+        @Override public org.apache.kafka.common.KafkaFuture<Set<String>> topicNames() {
             return delegate.listTopics(new ListTopicsOptions().listInternal(true)).names();
         }
         @Override public org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
@@ -229,16 +229,16 @@ public final class KafkaMetadataSnapshotCollector {
                 throw new IllegalArgumentException("Kafka returned malformed cluster identity or broker metadata");
             }
 
-            List<String> topicNames = await("topic-list", "listTopics.names", admin::topicNames,
+            Set<String> topicNameSet = await("topic-list", "listTopics.names", admin::topicNames,
                     timeoutMs, deadlineNanos, sourceResults, attemptIndex);
-            if (topicNames == null || topicNames.stream().anyMatch(name -> name == null || name.isBlank())) {
+            if (topicNameSet == null || topicNameSet.stream().anyMatch(
+                    name -> name == null || name.isBlank())) {
                 throw new IllegalArgumentException("Kafka returned malformed topic names");
             }
-            if (topicNames.size() > MAX_TOPICS_PER_SNAPSHOT
-                    || new LinkedHashSet<>(topicNames).size() != topicNames.size()) {
-                throw new IllegalArgumentException("Kafka topic response is duplicated or exceeds the configured snapshot bound");
+            if (topicNameSet.size() > MAX_TOPICS_PER_SNAPSHOT) {
+                throw new IllegalArgumentException("Kafka topic response exceeds the configured snapshot bound");
             }
-            topicNames = topicNames.stream().sorted().toList();
+            List<String> topicNames = topicNameSet.stream().sorted().toList();
 
             Map<String, TopicDescription> descriptions;
             if (topicNames.isEmpty()) {
