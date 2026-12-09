@@ -123,16 +123,20 @@ public final class KafkaMetadataSnapshotCollector {
             String detail = "Metadata collection was interrupted.";
             ensureFailedSource(sources, "metadata-client", detail);
             completeUnattemptedSources(sources, detail);
+            ObservationPollAttempt.Status status = sources.stream().anyMatch(
+                    source -> source.status() == ObservationSourceResult.Status.COMPLETE)
+                    ? ObservationPollAttempt.Status.PARTIAL : ObservationPollAttempt.Status.FAILED;
             ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    Instant.now(), ObservationPollAttempt.Status.FAILED, null,
-                    sources, null, detail);
+                    Instant.now(), status, null, sources, null, detail);
             return new PollCollectionResult(null, attempt);
         } catch (SourceCollectionException exception) {
             String detail = exception.getMessage();
             completeUnattemptedSources(sources, detail);
+            ObservationPollAttempt.Status status = sources.stream().anyMatch(
+                    source -> source.status() == ObservationSourceResult.Status.COMPLETE)
+                    ? ObservationPollAttempt.Status.PARTIAL : ObservationPollAttempt.Status.FAILED;
             ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    Instant.now(), ObservationPollAttempt.Status.FAILED, null,
-                    sources, null, detail);
+                    Instant.now(), status, null, sources, null, detail);
             return new PollCollectionResult(null, attempt);
         } catch (Exception exception) {
             String detail = exception.getClass().getSimpleName() + ": "
@@ -173,7 +177,8 @@ public final class KafkaMetadataSnapshotCollector {
     public record PollCollectionResult(ClusterMetadataSnapshot snapshot, ObservationPollAttempt attempt) {
         public PollCollectionResult {
             java.util.Objects.requireNonNull(attempt, "attempt is required");
-            if ((snapshot == null) != (attempt.status() == ObservationPollAttempt.Status.FAILED)) {
+            if (snapshot == null && attempt.status() == ObservationPollAttempt.Status.COMPLETE
+                    || snapshot != null && attempt.status() == ObservationPollAttempt.Status.FAILED) {
                 throw new IllegalArgumentException("snapshot and poll status do not match");
             }
         }
