@@ -216,7 +216,7 @@ public final class RecoveryCaptureMain {
         }
     }
 
-    private static int appendDeadlineSkippedPolls(
+    static int appendDeadlineSkippedPolls(
             SQLiteEvidenceStore store, UUID captureId, int firstSkippedIndex, int observationCount) {
         String detail = "Poll was not started because the overall investigation deadline expired.";
         for (int index = firstSkippedIndex; index < observationCount; index++) {
