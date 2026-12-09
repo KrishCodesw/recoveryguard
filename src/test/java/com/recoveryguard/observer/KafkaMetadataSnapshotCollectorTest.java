@@ -298,6 +298,32 @@ class KafkaMetadataSnapshotCollectorTest {
     }
 
     @Test
+    void preservesFeatureRequestDurationAfterTransientRetryFailure() throws Exception {
+        AtomicInteger featureCalls = new AtomicInteger();
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata(int nodeId) {
+                if (featureCalls.incrementAndGet() == 1) {
+                    throw new DisconnectException("temporary feature request disconnect");
+                }
+                return KafkaFuture.completedFuture(null);
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        var source = result.attempt().sources().stream()
+                .filter(item -> item.source().equals("feature-metadata"))
+                .findFirst().orElseThrow();
+        assertEquals(2, featureCalls.get());
+        assertEquals(com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED, source.status());
+        assertNotNull(source.startedAt());
+        assertNotNull(source.completedAt());
+        assertTrue(java.time.Duration.between(source.startedAt(), source.completedAt()).toMillis() >= 90,
+                "feature source timing must include the retry backoff");
+    }
+
+    @Test
     void overallDeadlineStopsBeforeStartingAnotherAdminRequest() throws Exception {
         AtomicInteger calls = new AtomicInteger();
         AtomicReference<java.time.Duration> closeTimeout = new AtomicReference<>();
