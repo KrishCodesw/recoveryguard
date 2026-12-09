@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Runs a bounded, read-only metadata capture and writes an evidence report.
@@ -42,6 +43,8 @@ public final class RecoveryCaptureMain {
     private static final int DEFAULT_OBSERVATIONS = 5;
     private static final int DEFAULT_INTERVAL_MS = 1_000;
     private static final int DEFAULT_TIMEOUT_MS = 10_000;
+    private static final int DEFAULT_DEADLINE_MS = 300_000;
+    private static final int MAX_OBSERVATIONS = 200;
     private static final String PRODUCT_VERSION = "0.1.0-SNAPSHOT";
 
     private RecoveryCaptureMain() {
@@ -80,37 +83,36 @@ public final class RecoveryCaptureMain {
         properties.setProperty("bootstrap.servers", options.bootstrapServers());
 
         UUID captureId = null;
-        try {
-            SQLiteEvidenceStore store =
-                    new SQLiteEvidenceStore(options.database(), PRODUCT_VERSION);
+        SQLiteEvidenceStore store = null;
+        UUID investigationId = null;
+        int lastPersistedAttemptIndex = -1;
+        try (CaptureLock ignored = CaptureLock.acquire(options.database())) {
+            store = new SQLiteEvidenceStore(options.database(), PRODUCT_VERSION);
             store.initialize();
             store.recoverInterruptedInvestigations();
 
             KafkaMetadataSnapshotCollector collector = new KafkaMetadataSnapshotCollector();
             captureId = UUID.randomUUID();
-            UUID investigationId = null;
+            long deadlineNanos = System.nanoTime()
+                    + TimeUnit.MILLISECONDS.toNanos(options.deadlineMs());
             int successfulSnapshots = 0;
             for (int index = 0; index < options.observations(); index++) {
                 if (index > 0 && options.intervalMs() > 0) {
-                    try {
-                        Thread.sleep(options.intervalMs());
-                    } catch (InterruptedException exception) {
-                        Instant interruptedAt = Instant.now();
-                        String detail = "Capture was interrupted while waiting for the next scheduled poll.";
-                        store.appendPollAttempt(captureId, new ObservationPollAttempt(
-                                index, interruptedAt, interruptedAt,
-                                ObservationPollAttempt.Status.FAILED, null,
-                                List.of(new com.recoveryguard.evidence.ObservationSourceResult(
-                                        "poll-scheduler",
-                                        com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
-                                        null, detail)), null, detail));
-                        Thread.currentThread().interrupt();
-                        throw exception;
+                    long remainingNanos = deadlineNanos - System.nanoTime();
+                    if (remainingNanos > 0) {
+                        TimeUnit.NANOSECONDS.sleep(Math.min(
+                                TimeUnit.MILLISECONDS.toNanos(options.intervalMs()), remainingNanos));
                     }
                 }
+                if (System.nanoTime() >= deadlineNanos) {
+                    lastPersistedAttemptIndex = appendDeadlineSkippedPolls(
+                            store, captureId, index, options.observations());
+                    break;
+                }
                 KafkaMetadataSnapshotCollector.PollCollectionResult poll =
-                        collector.collectWithEvidence(properties, options.timeoutMs(), index);
+                        collector.collectWithEvidence(properties, options.timeoutMs(), index, deadlineNanos);
                 store.appendPollAttempt(captureId, poll.attempt());
+                lastPersistedAttemptIndex = index;
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedException("Interrupted poll attempt was retained");
                 }
@@ -178,6 +180,29 @@ public final class RecoveryCaptureMain {
             }
             return 0;
         } catch (InterruptedException exception) {
+            if (store != null && captureId != null
+                    && lastPersistedAttemptIndex + 1 < options.observations()) {
+                Instant interruptedAt = Instant.now();
+                String detail = "Capture was interrupted before the next scheduled poll.";
+                try {
+                    store.appendPollAttempt(captureId, new ObservationPollAttempt(
+                            lastPersistedAttemptIndex + 1, interruptedAt, interruptedAt,
+                            ObservationPollAttempt.Status.FAILED, null,
+                            List.of(new com.recoveryguard.evidence.ObservationSourceResult(
+                                    "poll-scheduler",
+                                    com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
+                                    null, detail)), null, detail));
+                } catch (RuntimeException persistenceFailure) {
+                    error.println("Could not retain the interrupted poll: " + persistenceFailure.getMessage());
+                }
+            }
+            if (store != null && investigationId != null) {
+                try { store.interruptInvestigation(investigationId); }
+                catch (RuntimeException persistenceFailure) {
+                    error.println("Could not mark the active investigation interrupted: "
+                            + persistenceFailure.getMessage());
+                }
+            }
             Thread.currentThread().interrupt();
             error.println("Metadata capture was interrupted. The active investigation remains incomplete; the interrupted poll evidence was retained."
                     + (captureId == null ? "" : " capture.id=" + captureId));
@@ -189,6 +214,22 @@ public final class RecoveryCaptureMain {
                     + (captureId == null ? "" : " capture.id=" + captureId));
             return 1;
         }
+    }
+
+    static int appendDeadlineSkippedPolls(
+            SQLiteEvidenceStore store, UUID captureId, int firstSkippedIndex, int observationCount) {
+        String detail = "Poll was not started because the overall investigation deadline expired.";
+        for (int index = firstSkippedIndex; index < observationCount; index++) {
+            Instant skippedAt = Instant.now();
+            ObservationPollAttempt skipped = new ObservationPollAttempt(
+                    index, skippedAt, skippedAt, ObservationPollAttempt.Status.FAILED,
+                    null, List.of(new com.recoveryguard.evidence.ObservationSourceResult(
+                            "poll-scheduler",
+                            com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
+                            null, detail)), null, detail);
+            store.appendPollAttempt(captureId, skipped);
+        }
+        return observationCount - 1;
     }
 
     private static Report createReport(
@@ -235,7 +276,7 @@ public final class RecoveryCaptureMain {
                 .toList();
 
         return new Report(
-                3,
+                4,
                 captureId,
                 metadata.investigationId(),
                 metadata.clusterId(),
@@ -251,6 +292,9 @@ public final class RecoveryCaptureMain {
                 signalCounts,
                 "VERIFIED",
                 validation,
+                pollAttempts.stream().anyMatch(a -> a.status() != ObservationPollAttempt.Status.COMPLETE)
+                        || !gapFindings.isEmpty() ? "DEGRADED" : "HEALTHY",
+                "NOT_ASSESSED",
                 false,
                 false,
                 false,
@@ -286,6 +330,7 @@ public final class RecoveryCaptureMain {
         int interval = DEFAULT_INTERVAL_MS;
         int timeout = DEFAULT_TIMEOUT_MS;
         int maxSampleAgeMs = 0;
+        int deadlineMs = DEFAULT_DEADLINE_MS;
         boolean help = false;
 
         for (int index = 0; index < args.length; index++) {
@@ -300,6 +345,7 @@ public final class RecoveryCaptureMain {
                 case "--observations" -> observations = integer(args, ++index, option);
                 case "--interval-ms" -> interval = integer(args, ++index, option);
                 case "--timeout-ms" -> timeout = integer(args, ++index, option);
+                case "--deadline-ms" -> deadlineMs = integer(args, ++index, option);
                 case "--max-sample-age-ms" -> maxSampleAgeMs = integer(args, ++index, option);
                 default -> throw new IllegalArgumentException("unknown option: " + option);
             }
@@ -307,13 +353,13 @@ public final class RecoveryCaptureMain {
 
         if (help) {
             return new Options(bootstrap, config, database, report, recordEvidence,
-                    observations, interval, timeout, maxSampleAgeMs, true);
+                    observations, interval, timeout, maxSampleAgeMs, deadlineMs, true);
         }
         if (bootstrap == null || bootstrap.isBlank()) {
             throw new IllegalArgumentException("--bootstrap-server is required");
         }
-        if (observations < 2 || observations > 10_000) {
-            throw new IllegalArgumentException("--observations must be between 2 and 10000");
+        if (observations < 2 || observations > MAX_OBSERVATIONS) {
+            throw new IllegalArgumentException("--observations must be between 2 and " + MAX_OBSERVATIONS);
         }
         if (interval < 0 || interval > 600_000) {
             throw new IllegalArgumentException("--interval-ms must be between 0 and 600000");
@@ -324,8 +370,11 @@ public final class RecoveryCaptureMain {
         if (timeout < 100 || timeout > 120_000) {
             throw new IllegalArgumentException("--timeout-ms must be between 100 and 120000");
         }
+        if (deadlineMs < timeout || deadlineMs > 3_600_000) {
+            throw new IllegalArgumentException("--deadline-ms must be between --timeout-ms and 3600000");
+        }
         return new Options(bootstrap, config, database, report, recordEvidence,
-                observations, interval, timeout, maxSampleAgeMs, false);
+                observations, interval, timeout, maxSampleAgeMs, deadlineMs, false);
     }
 
     private static String value(String[] args, int index, String option) {
@@ -346,8 +395,9 @@ public final class RecoveryCaptureMain {
     private static void usage(java.io.PrintStream output) {
         output.println("Usage: RecoveryCaptureMain --bootstrap-server <host:port[,host:port...]>");
         output.println("       [--client-config <properties-file>] [--database <sqlite-file>]");
-        output.println("       [--observations <2..10000>] [--interval-ms <0..600000>]");
-        output.println("       [--timeout-ms <100..120000>] [--max-sample-age-ms <0..3600000>]");
+        output.println("       [--observations <2..200>] [--interval-ms <0..600000>]");
+        output.println("       [--timeout-ms <100..120000>] [--deadline-ms <timeout..3600000>]");
+        output.println("       [--max-sample-age-ms <0..3600000>]");
         output.println("       [--report <json-file>]");
         output.println("       [--record-evidence <external-json-file>] [--help]");
     }
@@ -362,6 +412,7 @@ public final class RecoveryCaptureMain {
             int intervalMs,
             int timeoutMs,
             int maxSampleAgeMs,
+            int deadlineMs,
             boolean help) {
     }
 
@@ -382,6 +433,8 @@ public final class RecoveryCaptureMain {
             Map<RecoverySignal, Long> detectedSignalCounts,
             String evidenceIntegrity,
             VerdictResult validation,
+            String observerHealth,
+            String kafkaHealth,
             boolean recordsRead,
             boolean consumerGroupJoined,
             boolean offsetsCommitted,

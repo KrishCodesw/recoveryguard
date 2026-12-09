@@ -77,20 +77,32 @@ mvn --batch-mode --no-transfer-progress exec:java \
 ```bash
 mvn --batch-mode --no-transfer-progress exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  '-Dexec.args=--bootstrap-server localhost:29092 --observations 20 --interval-ms 1000 --database ./data/recoveryguard.db --report ./reports/investigation.json'
+  '-Dexec.args=--bootstrap-server localhost:29092 --observations 20 --interval-ms 1000 --timeout-ms 10000 --deadline-ms 300000 --database ./data/recoveryguard.db --report ./reports/investigation.json'
 ```
 
 | Option | Description | Default / range |
 |---|---|---|
 | `--bootstrap-server` | Kafka bootstrap endpoints | Required |
 | `--client-config` | Kafka client properties file | Not set |
-| `--observations` | Number of snapshots | 5; 2–10000 |
+| `--observations` | Number of snapshots | 5; 2–200 |
 | `--interval-ms` | Delay between snapshots | 1000; 0–600000 |
-| `--timeout-ms` | Admin API request timeout | 10000; 100–120000 |
+| `--timeout-ms` | Timeout for each Admin API request | 10000; 100–120000 |
+| `--deadline-ms` | Overall investigation deadline, including polls and interval waits | 300000; from `--timeout-ms` to 3600000 |
 | `--database` | SQLite database path | `recoveryguard-evidence.db` |
 | `--report` | JSON report path | Standard output |
 
-## 4. TLS and SASL
+## 4. Runtime resilience
+
+- Each Admin API request has its own timeout. The collector retries a transient timeout or Kafka retriable error at most three times. Backoff is 100 ms, then 200 ms.
+- The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline. If the deadline expires before a scheduled poll starts, the collector does not create an Admin client. It records that poll and all later scheduled polls as failed scheduler attempts.
+- Authorization failures are not retried. The failed source and exception type are retained in the poll evidence.
+- A null, malformed, or incomplete response is not converted to an empty collection. The affected source is marked failed. If earlier sources completed, the poll is marked partial. A partial poll cannot support a healthy observer status.
+- The Admin client closes after each poll. Its close wait uses the remaining investigation deadline and is capped at five seconds. After the deadline, the client receives an immediate-close request.
+- SQLite connections are opened for one store operation and closed by try-with-resources.
+- A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. The lock uses the canonical database target, so database symlinks and parent-directory symlinks cannot create separate locks for the same SQLite file. Different database paths use separate locks and evidence.
+- A capture is limited to 200 observations. Each snapshot is limited to 1000 brokers, 5000 topics, 5000 partitions, 50000 partition-membership entries, and 1000 feature entries. These limits bound retained capture history and metadata size.
+- `observerHealth` reports the collection process. `kafkaHealth` is `NOT_ASSESSED`; successful metadata collection does not prove Kafka is healthy.
+## 5. TLS and SASL
 
 Use `--client-config <path>` to supply Kafka client properties.
 
@@ -106,7 +118,7 @@ ssl.truststore.password=<secret supplied by deployment>
 
 This is a property example, not a secret-management solution. Do not commit credentials, private keys, passwords, or customer certificates. Use customer-controlled secret storage and suitable file permissions.
 
-## 5. Capture lifecycle
+## 6. Capture lifecycle
 
 The capture command calls `recoverInterruptedInvestigations()` before it starts a new investigation.
 
@@ -119,13 +131,13 @@ The capture command calls `recoverInterruptedInvestigations()` before it starts 
 
 Interrupted investigations are not resumed. Start a new investigation to collect new observations.
 
-## 6. Report interpretation
+## 7. Report interpretation
 
-The report includes investigation identity, cluster identity, capture counts, detected signals, timeline entries, evidence-integrity status, and Observer safety flags.
+The version 4 report includes investigation identity, cluster identity, capture counts, detected signals, timeline entries, evidence-integrity status, Observer safety flags, `observerHealth`, and `kafkaHealth`. `observerHealth` can be `HEALTHY` or `DEGRADED`. `kafkaHealth` remains `NOT_ASSESSED`; the Observer does not convert collection success into a Kafka health claim.
 
 `evidenceIntegrity=VERIFIED` means that stored observation and timeline hashes passed the SQLite integrity checks. It does not prove source authenticity, Kafka record preservation, or application correctness.
 
-## 7. Snapshot and timeline limits
+## 8. Snapshot and timeline limits
 
 - A snapshot uses multiple Admin API requests. It is not an atomic cluster-wide transaction.
 - The observation timestamp is recorded after the metadata requests complete.
@@ -135,13 +147,13 @@ The report includes investigation identity, cluster identity, capture counts, de
 - Equal observation timestamps have unknown order.
 - A timeline sequence number provides stable display order, not causality.
 
-## 8. Observer safety contract
+## 9. Observer safety contract
 
 The Observer must not create a Kafka Consumer, subscribe or assign partitions, poll records, join groups, commit offsets, produce records, create or delete topics, alter configuration, change assignments, or trigger leader election.
 
 Every new Admin API call requires a review of permissions, request cost, timeout, polling frequency, and failure behaviour.
 
-## 9. Operational security
+## 10. Operational security
 
 - Use a dedicated least-privilege Kafka identity.
 - Protect client configuration and evidence files.
@@ -152,7 +164,7 @@ Every new Admin API call requires a review of permissions, request cost, timeout
 - Monitor disk capacity for database and report output.
 - Do not expose Kafka endpoints to untrusted networks.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Symptom | Check |
 |---|---|
@@ -164,7 +176,7 @@ Every new Admin API call requires a review of permissions, request cost, timeout
 | Hash verification fails | Preserve the database and investigate storage or evidence changes |
 | Data loss is suspected despite `VERIFIED` | Obtain independent record-level evidence |
 
-## 11. Integration test
+## 12. Integration test
 
 Product CI runs Observer integration tests against a pinned Lab revision. The test checks bounded capture, SQLite persistence, hash verification, repeatability of stable metadata, and detection of controlled leader and follower failures. It evaluates independent record-integrity evidence exported by the Lab. Its RG-06 path runs five isolated acknowledgement-uncertainty repetitions and compares each Lab result with the Product verdict. Product must report metadata recovery separately from record integrity. An unknown producer outcome remains `INCONCLUSIVE`.
 

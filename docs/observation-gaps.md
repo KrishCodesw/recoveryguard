@@ -7,8 +7,10 @@ overall status, optional sample time, source results, snapshot reference, and
 failure detail. Source results use COMPLETE, PARTIAL, FAILED, or UNAVAILABLE.
 A COMPLETE poll requires a sample timestamp, a snapshot reference, and only
 complete source results. A FAILED poll has no sample or snapshot reference.
-A PARTIAL poll keeps its sample and identifies each unavailable or failed
-source.
+A PARTIAL poll keeps a sample and snapshot reference when a valid snapshot
+exists. If core metadata is malformed or incomplete before a snapshot can be
+built, the partial poll has no sample or snapshot reference. It still retains
+completed, failed, and unavailable source results.
 
 The collector records cluster, broker, topic/partition, and feature-metadata
 source results. A failure in the current Admin API collection sequence is
@@ -60,7 +62,7 @@ Use `--interval-ms` to set the wait between the completion of one poll and the
 start of the next poll. The analyzer measures this idle delay. It does not count
 the time spent collecting metadata as a missed poll. A value of zero disables
 cadence inference. Use `--max-sample-age-ms` to set a stale-sample limit; zero
-disables this rule. The machine-readable capture report uses schema version 3
+disables this rule. The machine-readable capture report uses schema version 4
 and includes poll attempt counts, status counts, and detailed gap findings.
 
 The Admin API collector still runs its core metadata requests as a sequence.

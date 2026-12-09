@@ -102,6 +102,19 @@ class SQLiteEvidenceStoreTest {
     }
 
     @Test
+    void marksOnlyTheSelectedActiveInvestigationInterruptedOnShutdown() {
+        SQLiteEvidenceStore store = newStore();
+        store.initialize();
+        UUID first = store.createInvestigation("cluster-1", firstTime);
+        UUID second = store.createInvestigation("cluster-1", firstTime);
+
+        assertTrue(store.interruptInvestigation(first));
+        assertFalse(store.interruptInvestigation(first));
+        assertEquals(InvestigationStatus.INTERRUPTED, store.findInvestigation(first).status());
+        assertEquals(InvestigationStatus.IN_PROGRESS, store.findInvestigation(second).status());
+    }
+
+    @Test
     void rejectsNonContiguousObservationIndexes() {
         SQLiteEvidenceStore store = newStore();
         store.initialize();
