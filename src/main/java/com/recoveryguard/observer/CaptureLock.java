@@ -21,11 +21,21 @@ final class CaptureLock implements AutoCloseable {
     }
 
     static CaptureLock acquire(Path databasePath) {
-        Path lockPath = databasePath.toAbsolutePath().normalize().resolveSibling(
-                databasePath.getFileName().toString() + ".capture.lock");
         try {
-            Path parent = lockPath.getParent();
-            if (parent != null) java.nio.file.Files.createDirectories(parent);
+            Path absoluteDatabase = databasePath.toAbsolutePath().normalize();
+            Path databaseParent = absoluteDatabase.getParent();
+            if (databaseParent == null) {
+                throw new IllegalArgumentException("Evidence database must have a parent directory");
+            }
+            java.nio.file.Files.createDirectories(databaseParent);
+            // Resolve parent-directory aliases even when the database does not exist yet.
+            Path canonicalParent = databaseParent.toRealPath();
+            Path canonicalDatabase = canonicalParent.resolve(absoluteDatabase.getFileName());
+            if (java.nio.file.Files.exists(canonicalDatabase)) {
+                canonicalDatabase = canonicalDatabase.toRealPath();
+            }
+            Path lockPath = canonicalDatabase.resolveSibling(
+                    canonicalDatabase.getFileName().toString() + ".capture.lock");
             FileChannel channel = FileChannel.open(lockPath,
                     StandardOpenOption.CREATE, StandardOpenOption.WRITE);
             try {
