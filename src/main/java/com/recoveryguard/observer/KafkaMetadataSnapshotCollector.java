@@ -273,7 +273,12 @@ public final class KafkaMetadataSnapshotCollector {
                     admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
         } finally {
-            admin.close(ADMIN_CLOSE_TIMEOUT);
+            long remainingNanos = deadlineNanos == Long.MAX_VALUE
+                    ? ADMIN_CLOSE_TIMEOUT.toNanos()
+                    : Math.max(0, deadlineNanos - System.nanoTime());
+            Duration closeTimeout = Duration.ofNanos(
+                    Math.min(ADMIN_CLOSE_TIMEOUT.toNanos(), remainingNanos));
+            admin.close(closeTimeout);
         }
     }
 
