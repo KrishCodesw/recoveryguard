@@ -91,7 +91,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 | `--database` | SQLite database path | `recoveryguard-evidence.db` |
 | `--report` | JSON report path | Standard output |
 
-## 5. Runtime resilience
+## 4. Runtime resilience
 
 - Each Admin API request has its own timeout. The collector retries a transient timeout or Kafka retriable error at most three times. Backoff is 100 ms, then 200 ms.
 - The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline.
