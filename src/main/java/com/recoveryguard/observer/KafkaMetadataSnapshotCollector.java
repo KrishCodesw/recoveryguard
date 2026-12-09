@@ -276,7 +276,8 @@ public final class KafkaMetadataSnapshotCollector {
 
         private SourceCollectionException(String source, String operation, Throwable cause) {
             super("Kafka Admin source '" + source + "' failed at " + operation + ": "
-                    + (cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()),
+                    + cause.getClass().getSimpleName() + ": "
+                    + (cause.getMessage() == null ? "no message returned" : cause.getMessage()),
                     cause);
             this.source = source;
         }
@@ -361,7 +362,7 @@ public final class KafkaMetadataSnapshotCollector {
 
     private static Set<Integer> nodeIds(Collection<Node> nodes) {
         if (nodes == null) {
-            throw new IllegalArgumentException("Kafka returned a null broker collection");
+            return Set.of();
         }
         return nodes.stream()
                 .map(Node::id)
@@ -485,7 +486,8 @@ public final class KafkaMetadataSnapshotCollector {
                     Set<Integer> seenPartitionIds = new LinkedHashSet<>();
                     for (TopicPartitionInfo partition : topic.partitions()) {
                         if (partition == null || !seenPartitionIds.add(partition.partition())
-                                || partition.replicas() == null || partition.replicas().isEmpty()) {
+                                || partition.replicas() == null || partition.replicas().isEmpty()
+                                || partition.isr() == null) {
                             throw new IllegalArgumentException("Kafka returned malformed partition metadata");
                         }
                         Set<Integer> replicas = nodeIds(partition.replicas());
