@@ -461,7 +461,8 @@ public final class KafkaMetadataSnapshotCollector {
         int membershipEntries = 0;
         for (Map.Entry<String, TopicDescription> entry : descriptions.entrySet()) {
             TopicDescription topic = entry.getValue();
-            if (topic == null || topic.partitions() == null || !entry.getKey().equals(topic.name())) {
+            if (topic == null || topic.partitions() == null || topic.partitions().isEmpty()
+                    || !entry.getKey().equals(topic.name())) {
                 throw new IllegalArgumentException("Kafka returned malformed topic metadata");
             }
             partitionCount = Math.addExact(partitionCount, topic.partitions().size());
