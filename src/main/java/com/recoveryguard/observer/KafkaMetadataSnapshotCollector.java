@@ -234,8 +234,9 @@ public final class KafkaMetadataSnapshotCollector {
             if (topicNames == null || topicNames.stream().anyMatch(name -> name == null || name.isBlank())) {
                 throw new IllegalArgumentException("Kafka returned malformed topic names");
             }
-            if (topicNames.size() > MAX_TOPICS_PER_SNAPSHOT) {
-                throw new IllegalArgumentException("Kafka topic response exceeds the configured snapshot bound");
+            if (topicNames.size() > MAX_TOPICS_PER_SNAPSHOT
+                    || new LinkedHashSet<>(topicNames).size() != topicNames.size()) {
+                throw new IllegalArgumentException("Kafka topic response is duplicated or exceeds the configured snapshot bound");
             }
             topicNames = topicNames.stream().sorted().toList();
 
@@ -461,7 +462,9 @@ public final class KafkaMetadataSnapshotCollector {
             if (node == null) {
                 throw new IllegalArgumentException("broker metadata cannot contain null");
             }
-            brokerIds.add(node.id());
+            if (!brokerIds.add(node.id())) {
+                throw new IllegalArgumentException("Kafka returned duplicate broker metadata");
+            }
         }
 
         Map<Integer, String> brokerRacks = new LinkedHashMap<>();
@@ -490,6 +493,10 @@ public final class KafkaMetadataSnapshotCollector {
                         Integer leaderId = partition.leader() == null
                                 ? null
                                 : partition.leader().id();
+                        if (!replicas.containsAll(isr)
+                                || leaderId != null && !replicas.contains(leaderId)) {
+                            throw new IllegalArgumentException("Kafka returned inconsistent partition membership");
+                        }
                         Set<Integer> eligibleLeaderReplicas = nodeIds(partition.elr());
                         Set<Integer> lastKnownEligibleLeaderReplicas = nodeIds(partition.lastKnownElr());
 
