@@ -75,6 +75,6 @@ class RecoveryCaptureMainTest {
                 new PrintStream(error));
 
         assertEquals(2, exitCode);
-        assertTrue(error.toString().contains("--observations must be between 2 and 100"));
+        assertTrue(error.toString().contains("--observations must be between 2 and 200"));
     }
 }
