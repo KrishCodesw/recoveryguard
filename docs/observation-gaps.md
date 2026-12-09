@@ -7,8 +7,10 @@ overall status, optional sample time, source results, snapshot reference, and
 failure detail. Source results use COMPLETE, PARTIAL, FAILED, or UNAVAILABLE.
 A COMPLETE poll requires a sample timestamp, a snapshot reference, and only
 complete source results. A FAILED poll has no sample or snapshot reference.
-A PARTIAL poll keeps its sample and identifies each unavailable or failed
-source.
+A PARTIAL poll keeps a sample and snapshot reference when a valid snapshot
+exists. If core metadata is malformed or incomplete before a snapshot can be
+built, the partial poll has no sample or snapshot reference. It still retains
+completed, failed, and unavailable source results.
 
 The collector records cluster, broker, topic/partition, and feature-metadata
 source results. A failure in the current Admin API collection sequence is
