@@ -104,6 +104,11 @@ public final class RecoveryCaptureMain {
                                 TimeUnit.MILLISECONDS.toNanos(options.intervalMs()), remainingNanos));
                     }
                 }
+                if (System.nanoTime() >= deadlineNanos) {
+                    lastPersistedAttemptIndex = appendDeadlineSkippedPolls(
+                            store, captureId, index, options.observations());
+                    break;
+                }
                 KafkaMetadataSnapshotCollector.PollCollectionResult poll =
                         collector.collectWithEvidence(properties, options.timeoutMs(), index, deadlineNanos);
                 store.appendPollAttempt(captureId, poll.attempt());
@@ -209,6 +214,22 @@ public final class RecoveryCaptureMain {
                     + (captureId == null ? "" : " capture.id=" + captureId));
             return 1;
         }
+    }
+
+    private static int appendDeadlineSkippedPolls(
+            SQLiteEvidenceStore store, UUID captureId, int firstSkippedIndex, int observationCount) {
+        String detail = "Poll was not started because the overall investigation deadline expired.";
+        for (int index = firstSkippedIndex; index < observationCount; index++) {
+            Instant skippedAt = Instant.now();
+            ObservationPollAttempt skipped = new ObservationPollAttempt(
+                    index, skippedAt, skippedAt, ObservationPollAttempt.Status.FAILED,
+                    null, List.of(new com.recoveryguard.evidence.ObservationSourceResult(
+                            "poll-scheduler",
+                            com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
+                            null, detail)), null, detail);
+            store.appendPollAttempt(captureId, skipped);
+        }
+        return observationCount - 1;
     }
 
     private static Report createReport(
