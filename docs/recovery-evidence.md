@@ -39,34 +39,8 @@ A snapshot uses multiple Admin API requests. It is not an atomic view of all bro
 | `BROKER_AVAILABLE` | Broker ID exists in the current broker set but not in the previous set |
 | `LEADER_CHANGED` | A partition exists in both snapshots and its leader ID changed |
 | `ISR_CHANGED` | A partition exists in both snapshots and its ISR set changed |
-| `UNCLASSIFIED_CHANGE` | A snapshot field changes and no classified detector covers that field |
 
 Each event uses the current snapshot timestamp. Broker events include the broker ID and partitions assigned to that broker in either snapshot. Leader events include previous and current leader IDs. ISR events include broker IDs added to or removed from the ISR.
-
-### Snapshot field detector coverage
-
-The detector audit covers every field in the current immutable snapshot model.
-
-| Snapshot field | Current detector coverage | Result when changed |
-|---|---|---|
-| `clusterId` | Identity gate; cross-cluster comparisons are rejected | Invalid comparison, not a transition |
-| `observedAt` | Ordering validation only | Timestamp order is validated; time change alone is not a metadata event |
-| `brokerIds` | Broker membership detector | `BROKER_UNAVAILABLE` / `BROKER_AVAILABLE` |
-| `brokerRacks` | No classified rack-change detector | `UNCLASSIFIED_CHANGE` |
-| `partitions` keys | No classified partition-create/delete detector | `UNCLASSIFIED_CHANGE` |
-| partition `leaderId` | Leader detector | `LEADER_CHANGED` |
-| partition `replicaIds` | No replica-assignment detector | `UNCLASSIFIED_CHANGE` |
-| partition `isrIds` | ISR detector | `ISR_CHANGED` |
-| partition `eligibleLeaderReplicaIds` | No ELR-change detector | `UNCLASSIFIED_CHANGE` |
-| partition `lastKnownEligibleLeaderReplicaIds` | No last-known ELR-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `sourceNodeId` | No classified source-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `status` | No classified collection-status detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `features` | No classified feature-version detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `finalizedFeaturesEpoch` | No classified epoch-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `error` | No classified feature-error detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
-
-An unclassified event is attached to the later observation. Both adjacent snapshots remain as separate timeline snapshot entries. The event does not claim an intermediate state or a cause. The required `UNCLASSIFIED_METADATA_CHANGE` evidence gate returns `INCONCLUSIVE` when such an event exists.
 
 ### Detection limits
 
@@ -159,30 +133,3 @@ An RG-00 result applies only to its recorded topology, configuration, workload, 
 ## 8. Tests
 
 Product tests cover snapshot validation, broker changes, leader changes, ISR changes, unchanged metadata, partition creation and deletion boundaries, cluster identity, timestamp order, timeline ordering, SQLite persistence, lifecycle transitions, and evidence hash verification.
-
-
-## Poll-attempt and source evidence
-
-Each capture poll is stored independently from the investigation identity. The
-append-only SQLite `poll_attempts` table uses a capture UUID. This supports a
-failed first poll before Kafka cluster identity is known. Each attempt records
-its index, overall start and completion times, status, optional sample time,
-source results, and error detail. Each requested source records request start
-and completion times, status, evidence reference, and detail. Sources that were
-not attempted have no request timestamps.
-
-Core source results cover cluster identity, broker metadata, topic listing,
-partition metadata, and feature metadata. A failed request is FAILED. Sources
-completed before it remain COMPLETE. Later sources are UNAVAILABLE. A missing
-topic list is not represented as an empty partition set.
-
-The deterministic observation-gap gate reports missing poll indexes, failed
-polls, partial source collection, conflicting snapshots, and stale samples.
-Elapsed idle-delay checks require configured cadence. Stale-sample checks
-require a configured maximum sample age. A gap makes dependent recovery proof
-INCONCLUSIVE. A proven invariant violation retains precedence.
-
-SQLite schema v4 adds the poll ledger and migrates the timeline entry
-constraint for `UNCLASSIFIED_CHANGE`. Existing schema-v3 evidence remains
-readable. Poll payload hashes protect stored evidence integrity, not source
-authenticity.

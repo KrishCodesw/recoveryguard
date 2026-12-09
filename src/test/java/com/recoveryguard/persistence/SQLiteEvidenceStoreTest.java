@@ -5,8 +5,6 @@ import com.recoveryguard.evidence.FeatureMetadataEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
-import com.recoveryguard.evidence.ObservationPollAttempt;
-import com.recoveryguard.evidence.ObservationSourceResult;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineReconstructor;
 import org.junit.jupiter.api.Test;
@@ -169,66 +167,6 @@ class SQLiteEvidenceStoreTest {
             assertThrows(java.sql.SQLException.class, () -> statement.execute(
                     "UPDATE observations SET payload_json = '{}' "
                             + "WHERE investigation_id = '" + investigationId + "'"));
-        }
-    }
-
-    @Test
-    void persistsAndVerifiesPollAttemptsBeforeClusterIdentityExists() {
-        SQLiteEvidenceStore store = newStore();
-        store.initialize();
-        UUID captureId = UUID.randomUUID();
-        ObservationPollAttempt failed = new ObservationPollAttempt(
-                0, firstTime, firstTime.plusSeconds(1), ObservationPollAttempt.Status.FAILED,
-                null, List.of(new ObservationSourceResult("metadata-collection",
-                ObservationSourceResult.Status.FAILED, null, "connection timeout",
-                firstTime, firstTime.plusMillis(1))),
-                null, "connection timeout");
-        ObservationPollAttempt complete = new ObservationPollAttempt(
-                1, secondTime, secondTime.plusSeconds(1), ObservationPollAttempt.Status.COMPLETE,
-                secondTime, List.of(new ObservationSourceResult("cluster",
-                ObservationSourceResult.Status.COMPLETE, "cluster-ref", null,
-                secondTime, secondTime.plusMillis(1))),
-                "observation:1", null);
-
-        store.appendPollAttempt(captureId, failed);
-        store.appendPollAttempt(captureId, complete);
-
-        assertEquals(List.of(failed, complete), store.loadPollAttempts(captureId));
-    }
-
-    @Test
-    void migratesLegacyTimelineConstraintWithoutDroppingExistingRows() throws Exception {
-        SQLiteEvidenceStore store = newStore();
-        try (Connection connection = DriverManager.getConnection(
-                "jdbc:sqlite:" + store.databasePath());
-             Statement statement = connection.createStatement()) {
-            statement.execute("""
-                    CREATE TABLE timeline_entries (
-                        investigation_id TEXT NOT NULL,
-                        sequence INTEGER NOT NULL,
-                        observation_index INTEGER NOT NULL,
-                        entry_type TEXT NOT NULL CHECK (
-                            entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT')
-                        ),
-                        observed_at TEXT NOT NULL,
-                        occurred_at TEXT,
-                        ordering_confidence TEXT NOT NULL,
-                        payload_json TEXT NOT NULL,
-                        payload_sha256 TEXT NOT NULL,
-                        PRIMARY KEY (investigation_id, sequence)
-                    )
-                    """);
-        }
-
-        store.initialize();
-
-        try (Connection connection = DriverManager.getConnection(
-                "jdbc:sqlite:" + store.databasePath());
-             Statement statement = connection.createStatement();
-             var result = statement.executeQuery(
-                     "SELECT sql FROM sqlite_master WHERE type='table' AND name='timeline_entries'")) {
-            assertTrue(result.next());
-            assertTrue(result.getString(1).contains("UNCLASSIFIED_CHANGE"));
         }
     }
 

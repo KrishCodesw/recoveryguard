@@ -70,11 +70,9 @@ public final class RecoveryTimelineReconstructor {
                     .toList();
 
             for (RecoveryEvent event : orderedEvents) {
-                TimelineEntryType type = switch (event.signal()) {
-                    case BROKER_UNAVAILABLE, BROKER_AVAILABLE -> TimelineEntryType.BROKER_EVENT;
-                    case LEADER_CHANGED, ISR_CHANGED -> TimelineEntryType.PARTITION_EVENT;
-                    case UNCLASSIFIED_CHANGE -> TimelineEntryType.UNCLASSIFIED_CHANGE;
-                };
+                TimelineEntryType type = isBrokerEvent(event.signal())
+                        ? TimelineEntryType.BROKER_EVENT
+                        : TimelineEntryType.PARTITION_EVENT;
                 TimelineOrderingConfidence confidence = timestampRepeated
                         ? TimelineOrderingConfidence.UNKNOWN_ORDER
                         : TimelineOrderingConfidence.SAME_OBSERVATION;
@@ -124,7 +122,6 @@ public final class RecoveryTimelineReconstructor {
             case BROKER_AVAILABLE -> 1;
             case LEADER_CHANGED -> 2;
             case ISR_CHANGED -> 3;
-            case UNCLASSIFIED_CHANGE -> 4;
         };
     }
 

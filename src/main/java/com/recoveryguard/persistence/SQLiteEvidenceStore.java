@@ -1,7 +1,6 @@
 package com.recoveryguard.persistence;
 
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
-import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
 
@@ -33,7 +32,7 @@ import java.util.UUID;
  * starts, before accepting new work.</p>
  */
 public final class SQLiteEvidenceStore {
-    public static final int CURRENT_SCHEMA_VERSION = 4;
+    public static final int CURRENT_SCHEMA_VERSION = 3;
 
     private final Path databasePath;
     private final String jdbcUrl;
@@ -78,29 +77,6 @@ public final class SQLiteEvidenceStore {
                         )
                         """);
                 statement.execute("""
-                        CREATE TABLE IF NOT EXISTS poll_attempts (
-                            capture_id TEXT NOT NULL,
-                            attempt_index INTEGER NOT NULL CHECK (attempt_index >= 0),
-                            started_at TEXT NOT NULL,
-                            completed_at TEXT NOT NULL,
-                            payload_json TEXT NOT NULL,
-                            payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
-                            PRIMARY KEY (capture_id, attempt_index)
-                        )
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS poll_attempts_no_update
-                        BEFORE UPDATE ON poll_attempts BEGIN
-                            SELECT RAISE(ABORT, 'poll attempt evidence is append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS poll_attempts_no_delete
-                        BEFORE DELETE ON poll_attempts BEGIN
-                            SELECT RAISE(ABORT, 'poll attempt evidence is append-only');
-                        END
-                        """);
-                statement.execute("""
                         CREATE INDEX IF NOT EXISTS idx_investigations_cluster_created
                         ON investigations(cluster_id, created_at)
                         """);
@@ -122,7 +98,7 @@ public final class SQLiteEvidenceStore {
                             sequence INTEGER NOT NULL CHECK (sequence > 0),
                             observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
                             entry_type TEXT NOT NULL CHECK (
-                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'UNCLASSIFIED_CHANGE')
+                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT')
                             ),
                             observed_at TEXT NOT NULL,
                             occurred_at TEXT,
@@ -137,7 +113,6 @@ public final class SQLiteEvidenceStore {
                                 ON DELETE RESTRICT
                         )
                         """);
-                migrateTimelineEntryTypes(connection);
                 statement.execute("""
                         CREATE INDEX IF NOT EXISTS idx_timeline_entries_observation
                         ON timeline_entries(investigation_id, observation_index, sequence)
@@ -178,65 +153,6 @@ public final class SQLiteEvidenceStore {
             }
         } catch (IOException | SQLException exception) {
             throw new PersistenceException("Could not initialize SQLite evidence database", exception);
-        }
-    }
-
-    /**
-     * Rebuilds the timeline table when an older schema does not accept the
-     * additive UNCLASSIFIED_CHANGE entry type. Existing rows and hashes are copied unchanged.
-     */
-    private static void migrateTimelineEntryTypes(Connection connection) throws SQLException {
-        String definition;
-        try (PreparedStatement query = connection.prepareStatement(
-                "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'timeline_entries'");
-             ResultSet result = query.executeQuery()) {
-            if (!result.next()) return;
-            definition = result.getString(1);
-        }
-        if (definition != null && definition.contains("UNCLASSIFIED_CHANGE")) return;
-        boolean originalAutoCommit = connection.getAutoCommit();
-        connection.setAutoCommit(false);
-        try (Statement statement = connection.createStatement()) {
-            statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_update");
-            statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_delete");
-            statement.execute("DROP INDEX IF EXISTS idx_timeline_entries_observation");
-            statement.execute("ALTER TABLE timeline_entries RENAME TO timeline_entries_legacy");
-            statement.execute("""
-                    CREATE TABLE timeline_entries (
-                        investigation_id TEXT NOT NULL,
-                        sequence INTEGER NOT NULL CHECK (sequence > 0),
-                        observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
-                        entry_type TEXT NOT NULL CHECK (
-                            entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'UNCLASSIFIED_CHANGE')
-                        ),
-                        observed_at TEXT NOT NULL,
-                        occurred_at TEXT,
-                        ordering_confidence TEXT NOT NULL CHECK (
-                            ordering_confidence IN ('OBSERVED_ORDER', 'SAME_OBSERVATION', 'UNKNOWN_ORDER')
-                        ),
-                        payload_json TEXT NOT NULL,
-                        payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
-                        PRIMARY KEY (investigation_id, sequence),
-                        FOREIGN KEY (investigation_id, observation_index)
-                            REFERENCES observations(investigation_id, observation_index)
-                            ON DELETE RESTRICT
-                    )
-                    """);
-            statement.execute("""
-                    INSERT INTO timeline_entries
-                    (investigation_id, sequence, observation_index, entry_type, observed_at,
-                     occurred_at, ordering_confidence, payload_json, payload_sha256)
-                    SELECT investigation_id, sequence, observation_index, entry_type, observed_at,
-                           occurred_at, ordering_confidence, payload_json, payload_sha256
-                    FROM timeline_entries_legacy
-                    """);
-            statement.execute("DROP TABLE timeline_entries_legacy");
-            connection.commit();
-        } catch (SQLException exception) {
-            connection.rollback();
-            throw exception;
-        } finally {
-            connection.setAutoCommit(originalAutoCommit);
         }
     }
 
@@ -367,66 +283,6 @@ public final class SQLiteEvidenceStore {
             }
         } catch (SQLException exception) {
             throw new PersistenceException("Could not persist recovery timeline", exception);
-        }
-    }
-
-    /** Appends one poll attempt before or after cluster identity is known. */
-    public void appendPollAttempt(UUID captureId, ObservationPollAttempt attempt) {
-        Objects.requireNonNull(captureId, "captureId is required");
-        Objects.requireNonNull(attempt, "attempt is required");
-        String payload = codec.encodePollAttempt(attempt);
-        String sql = """
-                INSERT INTO poll_attempts
-                (capture_id, attempt_index, started_at, completed_at, payload_json, payload_sha256)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """;
-        try (Connection connection = openConnection();
-             PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, captureId.toString());
-            statement.setInt(2, attempt.attemptIndex());
-            statement.setString(3, attempt.startedAt().toString());
-            statement.setString(4, attempt.completedAt().toString());
-            statement.setString(5, payload);
-            statement.setString(6, sha256(captureId + "|" + attempt.attemptIndex() + "|"
-                    + attempt.startedAt() + "|" + attempt.completedAt() + "|" + payload));
-            statement.executeUpdate();
-        } catch (SQLException exception) {
-            throw new PersistenceException("Could not store poll attempt", exception);
-        }
-    }
-
-    /** Loads poll attempts in deterministic index order and verifies each stored hash. */
-    public List<ObservationPollAttempt> loadPollAttempts(UUID captureId) {
-        Objects.requireNonNull(captureId, "captureId is required");
-        List<ObservationPollAttempt> attempts = new ArrayList<>();
-        try (Connection connection = openConnection();
-             PreparedStatement statement = connection.prepareStatement("""
-                     SELECT attempt_index, started_at, completed_at, payload_json, payload_sha256
-                     FROM poll_attempts WHERE capture_id = ? ORDER BY attempt_index
-                     """)) {
-            statement.setString(1, captureId.toString());
-            try (ResultSet result = statement.executeQuery()) {
-                while (result.next()) {
-                    String payload = result.getString("payload_json");
-                    String actual = sha256(captureId + "|" + result.getInt("attempt_index") + "|"
-                            + result.getString("started_at") + "|" + result.getString("completed_at")
-                            + "|" + payload);
-                    String expected = result.getString("payload_sha256");
-                    if (!MessageDigest.isEqual(
-                            expected.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
-                            actual.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
-                        throw new PersistenceException("Poll attempt evidence integrity check failed");
-                    }
-                    ObservationPollAttempt attempt = codec.decodePollAttempt(payload);
-                    if (attempt.attemptIndex() != result.getInt("attempt_index")) {
-                        throw new PersistenceException("Poll attempt index does not match its payload");
-                    }
-                    attempts.add(attempt);
-                }
-            }
-            return List.copyOf(attempts);
-        } catch (SQLException exception) {
-            throw new PersistenceException("Could not load poll attempts", exception);
         }
     }
 

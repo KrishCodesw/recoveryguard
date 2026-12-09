@@ -5,8 +5,6 @@ import com.recoveryguard.evidence.FeatureMetadataEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
-import com.recoveryguard.evidence.ObservationPollAttempt;
-import com.recoveryguard.evidence.ObservationSourceResult;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.DescribeFeaturesOptions;
 import org.apache.kafka.clients.admin.FeatureMetadata;
@@ -44,96 +42,7 @@ public final class KafkaMetadataSnapshotCollector {
     private static final int MAX_TIMEOUT_MS = 120_000;
     private static final Duration ADMIN_CLOSE_TIMEOUT = Duration.ofSeconds(5);
 
-    /** Collects one poll and returns explicit success, partial, or failure evidence. */
-    public PollCollectionResult collectWithEvidence(Properties clientProperties, int timeoutMs,
-                                                     int attemptIndex)
-            throws InterruptedException {
-        Instant startedAt = Instant.now();
-        List<ObservationSourceResult> sources = new java.util.ArrayList<>();
-        try {
-            ClusterMetadataSnapshot snapshot =
-                    collectInternal(clientProperties, timeoutMs, sources, attemptIndex);
-            if (sources.stream().noneMatch(source -> source.source().equals("feature-metadata"))) {
-                sources.add(new ObservationSourceResult("feature-metadata",
-                        ObservationSourceResult.Status.UNAVAILABLE, null,
-                        "Feature metadata was not requested."));
-            }
-            boolean complete = sources.stream().allMatch(
-                    source -> source.status() == ObservationSourceResult.Status.COMPLETE);
-            Instant completedAt = Instant.now();
-            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    completedAt, complete ? ObservationPollAttempt.Status.COMPLETE
-                            : ObservationPollAttempt.Status.PARTIAL,
-                    snapshot.observedAt(), sources, "observation:" + attemptIndex, null);
-            return new PollCollectionResult(snapshot, attempt);
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            String detail = "Metadata collection was interrupted.";
-            ensureFailedSource(sources, "metadata-client", detail);
-            completeUnattemptedSources(sources, detail);
-            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    Instant.now(), ObservationPollAttempt.Status.FAILED, null,
-                    sources, null, detail);
-            return new PollCollectionResult(null, attempt);
-        } catch (SourceCollectionException exception) {
-            String detail = exception.getMessage();
-            completeUnattemptedSources(sources, detail);
-            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    Instant.now(), ObservationPollAttempt.Status.FAILED, null,
-                    sources, null, detail);
-            return new PollCollectionResult(null, attempt);
-        } catch (Exception exception) {
-            String detail = exception.getClass().getSimpleName() + ": "
-                    + (exception.getMessage() == null ? "no message returned" : exception.getMessage());
-            ensureFailedSource(sources, "metadata-client", detail);
-            completeUnattemptedSources(sources, detail);
-            ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
-                    Instant.now(), ObservationPollAttempt.Status.FAILED, null,
-                    sources, null, detail);
-            return new PollCollectionResult(null, attempt);
-        }
-    }
-
-    private static void ensureFailedSource(List<ObservationSourceResult> sources,
-                                           String source, String detail) {
-        if (sources.stream().noneMatch(result -> result.status() == ObservationSourceResult.Status.FAILED)) {
-            sources.add(new ObservationSourceResult(source, ObservationSourceResult.Status.FAILED,
-                    null, detail));
-        }
-    }
-
-    private static void completeUnattemptedSources(List<ObservationSourceResult> sources,
-                                                    String failureDetail) {
-        List<String> expected = List.of(
-                "cluster-identity", "broker-metadata", "topic-list",
-                "partition-metadata", "feature-metadata");
-        Set<String> recorded = sources.stream().map(ObservationSourceResult::source)
-                .collect(java.util.stream.Collectors.toSet());
-        for (String source : expected) {
-            if (!recorded.contains(source)) {
-                sources.add(new ObservationSourceResult(source,
-                        ObservationSourceResult.Status.UNAVAILABLE, null,
-                        "Not attempted because collection stopped: " + failureDetail));
-            }
-        }
-    }
-
-    public record PollCollectionResult(ClusterMetadataSnapshot snapshot, ObservationPollAttempt attempt) {
-        public PollCollectionResult {
-            java.util.Objects.requireNonNull(attempt, "attempt is required");
-            if ((snapshot == null) != (attempt.status() == ObservationPollAttempt.Status.FAILED)) {
-                throw new IllegalArgumentException("snapshot and poll status do not match");
-            }
-        }
-    }
-
     public ClusterMetadataSnapshot collect(Properties clientProperties, int timeoutMs)
-            throws ExecutionException, InterruptedException, TimeoutException {
-        return collectInternal(clientProperties, timeoutMs, null, -1);
-    }
-
-    private ClusterMetadataSnapshot collectInternal(Properties clientProperties, int timeoutMs,
-            List<ObservationSourceResult> sourceResults, int attemptIndex)
             throws ExecutionException, InterruptedException, TimeoutException {
 
         if (clientProperties == null) {
@@ -157,94 +66,40 @@ public final class KafkaMetadataSnapshotCollector {
         Admin admin = Admin.create(properties);
         try {
             DescribeClusterResult cluster = admin.describeCluster();
-            String clusterId = await("cluster-identity", "describeCluster.clusterId",
-                    cluster.clusterId(), timeoutMs, sourceResults, attemptIndex);
-            Collection<Node> nodes = await("broker-metadata", "describeCluster.nodes",
-                    cluster.nodes(), timeoutMs, sourceResults, attemptIndex);
+            String clusterId = await("describeCluster.clusterId", cluster.clusterId(), timeoutMs);
+            Collection<Node> nodes = await("describeCluster.nodes", cluster.nodes(), timeoutMs);
 
             List<String> topicNames = await(
-                    "topic-list", "listTopics.names",
+                    "listTopics.names",
                     admin.listTopics(new ListTopicsOptions().listInternal(true)).names(),
-                    timeoutMs, sourceResults, attemptIndex).stream().sorted().toList();
+                    timeoutMs).stream().sorted().toList();
 
-            Map<String, TopicDescription> descriptions;
-            if (topicNames.isEmpty()) {
-                descriptions = Map.of();
-                if (sourceResults != null) {
-                    Instant at = Instant.now();
-                    sourceResults.add(new ObservationSourceResult("partition-metadata",
-                            ObservationSourceResult.Status.COMPLETE,
-                            "poll-attempt:" + attemptIndex + "/partition-metadata",
-                            "No topics were returned; no partition description request was required.",
-                            at, at));
-                }
-            } else {
-                descriptions = await("partition-metadata", "describeTopics.allTopicNames",
-                        admin.describeTopics(topicNames).allTopicNames(),
-                        timeoutMs, sourceResults, attemptIndex);
-            }
+            Map<String, TopicDescription> descriptions = topicNames.isEmpty()
+                    ? Map.of()
+                    : await(
+                            "describeTopics.allTopicNames",
+                            admin.describeTopics(topicNames).allTopicNames(),
+                            timeoutMs);
 
             Instant observedAt = Instant.now();
             FeatureMetadataEvidence featureEvidence = collectFeatureMetadata(
-                    admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex);
+                    admin, nodes, observedAt, timeoutMs);
             return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
         } finally {
             admin.close(ADMIN_CLOSE_TIMEOUT);
         }
     }
 
-    private static final class SourceCollectionException extends RuntimeException {
-        private final String source;
-
-        private SourceCollectionException(String source, String operation, Throwable cause) {
-            super("Kafka Admin source '" + source + "' failed at " + operation + ": "
-                    + (cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()),
-                    cause);
-            this.source = source;
-        }
-
-        private String source() {
-            return source;
-        }
-    }
-
-    private static <T> T await(String source, String operation, KafkaFuture<T> future,
-                                int timeoutMs, List<ObservationSourceResult> sourceResults,
-                                int attemptIndex)
+    private static <T> T await(String operation, KafkaFuture<T> future, int timeoutMs)
             throws ExecutionException, InterruptedException, TimeoutException {
-        Instant startedAt = Instant.now();
         try {
-            T value = future.get(timeoutMs, TimeUnit.MILLISECONDS);
-            Instant completedAt = Instant.now();
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult(source,
-                        ObservationSourceResult.Status.COMPLETE,
-                        "poll-attempt:" + attemptIndex + "/" + source, null,
-                        startedAt, completedAt));
-            }
-            return value;
-        } catch (TimeoutException | ExecutionException exception) {
-            if (sourceResults == null) {
-                if (exception instanceof TimeoutException timeout) throw timeout;
-                throw (ExecutionException) exception;
-            }
-            Instant completedAt = Instant.now();
-            String detail = "Kafka Admin operation '" + operation + "' failed: "
-                    + (exception.getMessage() == null
-                            ? exception.getClass().getSimpleName() : exception.getMessage());
-            sourceResults.add(new ObservationSourceResult(source,
-                    ObservationSourceResult.Status.FAILED, null, detail,
-                    startedAt, completedAt));
-            throw new SourceCollectionException(source, operation, exception);
-        } catch (InterruptedException exception) {
-            Instant completedAt = Instant.now();
-            String detail = "Kafka Admin operation '" + operation + "' was interrupted.";
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult(source,
-                        ObservationSourceResult.Status.FAILED, null, detail,
-                        startedAt, completedAt));
-            }
-            throw exception;
+            return future.get(timeoutMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException exception) {
+            TimeoutException diagnostic = new TimeoutException(
+                    "Kafka Admin operation '" + operation
+                            + "' did not complete within " + timeoutMs + " ms");
+            diagnostic.initCause(exception);
+            throw diagnostic;
         }
     }
 
@@ -258,28 +113,23 @@ public final class KafkaMetadataSnapshotCollector {
     }
 
     private static FeatureMetadataEvidence collectFeatureMetadata(
-            Admin admin, Collection<Node> nodes, Instant observedAt, int timeoutMs,
-            List<ObservationSourceResult> sourceResults, int attemptIndex)
+            Admin admin, Collection<Node> nodes, Instant observedAt, int timeoutMs)
             throws InterruptedException {
         Node source = nodes.stream()
                 .filter(node -> node != null)
                 .min(java.util.Comparator.comparingInt(Node::id))
                 .orElse(null);
         if (source == null) {
-            String detail = "No broker node was available for DescribeFeatures";
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult("feature-metadata",
-                        ObservationSourceResult.Status.UNAVAILABLE, null, detail));
-            }
-            return FeatureMetadataEvidence.unavailable(observedAt, detail);
+            return FeatureMetadataEvidence.unavailable(
+                    observedAt, "No broker node was available for DescribeFeatures");
         }
 
         try {
             FeatureMetadata metadata = await(
-                    "feature-metadata", "describeFeatures.node-" + source.id(),
+                    "describeFeatures.node-" + source.id(),
                     admin.describeFeatures(new DescribeFeaturesOptions().nodeId(source.id()))
                             .featureMetadata(),
-                    timeoutMs, sourceResults, attemptIndex);
+                    timeoutMs);
             Map<String, KafkaFeatureVersionSnapshot> features = new java.util.TreeMap<>();
             for (Map.Entry<String, SupportedVersionRange> entry : metadata.supportedFeatures().entrySet()) {
                 SupportedVersionRange range = entry.getValue();
@@ -298,7 +148,8 @@ public final class KafkaMetadataSnapshotCollector {
                     FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                     features, metadata.finalizedFeaturesEpoch().orElse(null), null);
         } catch (ExecutionException | TimeoutException | RuntimeException exception) {
-            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+            Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
+                    ? exception.getCause() : exception;
             String reason = cause.getClass().getSimpleName() + ": "
                     + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
             return FeatureMetadataEvidence.error(observedAt, source.id(), reason);

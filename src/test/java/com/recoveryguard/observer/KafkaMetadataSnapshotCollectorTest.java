@@ -89,20 +89,6 @@ class KafkaMetadataSnapshotCollectorTest {
     }
 
     @Test
-    void preservesFailedPollAttemptWhenCollectionCannotStart() throws Exception {
-        KafkaMetadataSnapshotCollector.PollCollectionResult result =
-                new KafkaMetadataSnapshotCollector().collectWithEvidence(
-                        new Properties(), 10_000, 0);
-
-        assertNull(result.snapshot());
-        assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.FAILED,
-                result.attempt().status());
-        assertNotNull(result.attempt().error());
-        assertTrue(result.attempt().sources().stream().anyMatch(source ->
-                source.status() == com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED));
-    }
-
-    @Test
     void rejectsMissingClientProperties() {
         assertThrows(IllegalArgumentException.class,
                 () -> new KafkaMetadataSnapshotCollector().collect(null, 10_000));
