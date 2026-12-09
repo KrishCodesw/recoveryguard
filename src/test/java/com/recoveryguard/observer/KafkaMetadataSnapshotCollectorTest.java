@@ -110,6 +110,7 @@ class KafkaMetadataSnapshotCollectorTest {
     @Test
     void retriesTransientAdminFailureWithBoundedAttempts() throws Exception {
         AtomicInteger clusterCalls = new AtomicInteger();
+        AtomicInteger closeCalls = new AtomicInteger();
         FakeAdmin fake = new FakeAdmin() {
             @Override public KafkaFuture<String> clusterId() {
                 if (clusterCalls.incrementAndGet() == 1) throw new DisconnectException("temporary disconnect");
@@ -118,12 +119,14 @@ class KafkaMetadataSnapshotCollectorTest {
             @Override public KafkaFuture<java.util.Collection<Node>> nodes() {
                 throw new AuthorizationException("ACL denied");
             }
+            @Override public void close(java.time.Duration timeout) { closeCalls.incrementAndGet(); }
         };
         KafkaMetadataSnapshotCollector collector = new KafkaMetadataSnapshotCollector(properties -> fake);
 
         var result = collector.collectWithEvidence(clientProperties(), 500, 0);
 
         assertEquals(2, clusterCalls.get());
+        assertEquals(1, closeCalls.get());
         assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
                 result.attempt().status());
         assertTrue(result.attempt().error().contains("AuthorizationException"));
