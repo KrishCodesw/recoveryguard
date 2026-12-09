@@ -77,7 +77,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 ```bash
 mvn --batch-mode --no-transfer-progress exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  '-Dexec.args=--bootstrap-server localhost:29092 --observations 20 --interval-ms 1000 --database ./data/recoveryguard.db --report ./reports/investigation.json'
+  '-Dexec.args=--bootstrap-server localhost:29092 --observations 20 --interval-ms 1000 --timeout-ms 10000 --deadline-ms 300000 --database ./data/recoveryguard.db --report ./reports/investigation.json'
 ```
 
 | Option | Description | Default / range |
@@ -86,10 +86,22 @@ mvn --batch-mode --no-transfer-progress exec:java \
 | `--client-config` | Kafka client properties file | Not set |
 | `--observations` | Number of snapshots | 5; 2–10000 |
 | `--interval-ms` | Delay between snapshots | 1000; 0–600000 |
-| `--timeout-ms` | Admin API request timeout | 10000; 100–120000 |
+| `--timeout-ms` | Timeout for each Admin API request | 10000; 100–120000 |
+| `--deadline-ms` | Overall investigation deadline, including polls and interval waits | 300000; from `--timeout-ms` to 3600000 |
 | `--database` | SQLite database path | `recoveryguard-evidence.db` |
 | `--report` | JSON report path | Standard output |
 
+## 4. Runtime resilience
+
+- Each Admin API request has its own timeout. The collector retries a transient timeout or Kafka retriable error at most three times. Backoff is 100 ms, then 200 ms.
+- The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline.
+- Authorization failures are not retried. The failed source and exception type are retained in the poll evidence.
+- A null, malformed, or incomplete response is not converted to an empty collection. The affected source is marked failed. If earlier sources completed, the poll is marked partial. A partial poll cannot support a healthy observer status.
+- The Admin client closes after each poll. Its close wait is limited to five seconds.
+- SQLite connections are opened for one store operation and closed by try-with-resources.
+- A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. Different database paths use separate locks and evidence.
+- A capture is limited to 100 observations, 10000 topics, and 10000 partitions per snapshot. These limits bound retained capture history and metadata size.
+- `observerHealth` reports the collection process. `kafkaHealth` is `NOT_ASSESSED`; successful metadata collection does not prove Kafka is healthy.
 ## 4. TLS and SASL
 
 Use `--client-config <path>` to supply Kafka client properties.
@@ -121,7 +133,7 @@ Interrupted investigations are not resumed. Start a new investigation to collect
 
 ## 6. Report interpretation
 
-The report includes investigation identity, cluster identity, capture counts, detected signals, timeline entries, evidence-integrity status, and Observer safety flags.
+The version 4 report includes investigation identity, cluster identity, capture counts, detected signals, timeline entries, evidence-integrity status, Observer safety flags, `observerHealth`, and `kafkaHealth`. `observerHealth` can be `HEALTHY` or `DEGRADED`. `kafkaHealth` remains `NOT_ASSESSED`; the Observer does not convert collection success into a Kafka health claim.
 
 `evidenceIntegrity=VERIFIED` means that stored observation and timeline hashes passed the SQLite integrity checks. It does not prove source authenticity, Kafka record preservation, or application correctness.
 
