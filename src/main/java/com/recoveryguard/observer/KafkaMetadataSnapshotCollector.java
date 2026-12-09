@@ -8,6 +8,7 @@ import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.ObservationSourceResult;
 import org.apache.kafka.clients.admin.Admin;
+import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.clients.admin.DescribeFeaturesOptions;
 import org.apache.kafka.clients.admin.FeatureMetadata;
 import org.apache.kafka.clients.admin.FinalizedVersionRange;
@@ -32,6 +33,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 
 /**
  * Collects one bounded Kafka metadata snapshot through the Admin API.
@@ -43,16 +45,66 @@ public final class KafkaMetadataSnapshotCollector {
     private static final int MIN_TIMEOUT_MS = 100;
     private static final int MAX_TIMEOUT_MS = 120_000;
     private static final Duration ADMIN_CLOSE_TIMEOUT = Duration.ofSeconds(5);
+    private static final int MAX_REQUEST_ATTEMPTS = 3;
+    private static final long INITIAL_BACKOFF_MS = 100;
+    private final AdminApiFactory adminFactory;
+
+    @FunctionalInterface
+    interface AdminApiFactory { AdminApi create(Properties properties); }
+
+    interface AdminApi {
+        org.apache.kafka.common.KafkaFuture<String> clusterId();
+        org.apache.kafka.common.KafkaFuture<Collection<Node>> nodes();
+        org.apache.kafka.common.KafkaFuture<Collection<String>> topicNames();
+        org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(Collection<String> names);
+        org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId);
+        void close(Duration timeout);
+    }
+
+    public KafkaMetadataSnapshotCollector() {
+        this(properties -> new KafkaAdminAdapter(Admin.create(properties)));
+    }
+
+    KafkaMetadataSnapshotCollector(AdminApiFactory adminFactory) {
+        this.adminFactory = java.util.Objects.requireNonNull(adminFactory, "adminFactory is required");
+    }
+
+    private static final class KafkaAdminAdapter implements AdminApi {
+        private final Admin delegate;
+        private KafkaAdminAdapter(Admin delegate) { this.delegate = delegate; }
+        @Override public org.apache.kafka.common.KafkaFuture<String> clusterId() {
+            return delegate.describeCluster().clusterId();
+        }
+        @Override public org.apache.kafka.common.KafkaFuture<Collection<Node>> nodes() {
+            return delegate.describeCluster().nodes();
+        }
+        @Override public org.apache.kafka.common.KafkaFuture<Collection<String>> topicNames() {
+            return delegate.listTopics(new ListTopicsOptions().listInternal(true)).names();
+        }
+        @Override public org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
+                Collection<String> names) { return delegate.describeTopics(names).allTopicNames(); }
+        @Override public org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId) {
+            return delegate.describeFeatures(new DescribeFeaturesOptions().nodeId(nodeId)).featureMetadata();
+        }
+        @Override public void close(Duration timeout) { delegate.close(timeout); }
+    }
 
     /** Collects one poll and returns explicit success, partial, or failure evidence. */
     public PollCollectionResult collectWithEvidence(Properties clientProperties, int timeoutMs,
                                                      int attemptIndex)
             throws InterruptedException {
+        return collectWithEvidence(clientProperties, timeoutMs, attemptIndex, Long.MAX_VALUE);
+    }
+
+    /** Collects one poll under the remaining investigation deadline. */
+    public PollCollectionResult collectWithEvidence(Properties clientProperties, int timeoutMs,
+                                                     int attemptIndex, long deadlineNanos)
+            throws InterruptedException {
         Instant startedAt = Instant.now();
         List<ObservationSourceResult> sources = new java.util.ArrayList<>();
         try {
             ClusterMetadataSnapshot snapshot =
-                    collectInternal(clientProperties, timeoutMs, sources, attemptIndex);
+                    collectInternal(clientProperties, timeoutMs, sources, attemptIndex, deadlineNanos);
             if (sources.stream().noneMatch(source -> source.source().equals("feature-metadata"))) {
                 sources.add(new ObservationSourceResult("feature-metadata",
                         ObservationSourceResult.Status.UNAVAILABLE, null,
@@ -129,11 +181,11 @@ public final class KafkaMetadataSnapshotCollector {
 
     public ClusterMetadataSnapshot collect(Properties clientProperties, int timeoutMs)
             throws ExecutionException, InterruptedException, TimeoutException {
-        return collectInternal(clientProperties, timeoutMs, null, -1);
+        return collectInternal(clientProperties, timeoutMs, null, -1, Long.MAX_VALUE);
     }
 
     private ClusterMetadataSnapshot collectInternal(Properties clientProperties, int timeoutMs,
-            List<ObservationSourceResult> sourceResults, int attemptIndex)
+            List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
             throws ExecutionException, InterruptedException, TimeoutException {
 
         if (clientProperties == null) {
@@ -154,18 +206,23 @@ public final class KafkaMetadataSnapshotCollector {
         properties.put(AdminClientConfig.REQUEST_TIMEOUT_MS_CONFIG, Integer.toString(timeoutMs));
         properties.put(AdminClientConfig.DEFAULT_API_TIMEOUT_MS_CONFIG, Integer.toString(timeoutMs));
 
-        Admin admin = Admin.create(properties);
+        AdminApi admin = adminFactory.create(properties);
         try {
-            DescribeClusterResult cluster = admin.describeCluster();
             String clusterId = await("cluster-identity", "describeCluster.clusterId",
-                    cluster.clusterId(), timeoutMs, sourceResults, attemptIndex);
+                    admin::clusterId, timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             Collection<Node> nodes = await("broker-metadata", "describeCluster.nodes",
-                    cluster.nodes(), timeoutMs, sourceResults, attemptIndex);
+                    admin::nodes, timeoutMs, deadlineNanos, sourceResults, attemptIndex);
+            if (clusterId == null || clusterId.isBlank() || nodes == null || nodes.isEmpty()
+                    || nodes.stream().anyMatch(java.util.Objects::isNull)) {
+                throw new IllegalArgumentException("Kafka returned malformed cluster identity or broker metadata");
+            }
 
-            List<String> topicNames = await(
-                    "topic-list", "listTopics.names",
-                    admin.listTopics(new ListTopicsOptions().listInternal(true)).names(),
-                    timeoutMs, sourceResults, attemptIndex).stream().sorted().toList();
+            List<String> topicNames = await("topic-list", "listTopics.names", admin::topicNames,
+                    timeoutMs, deadlineNanos, sourceResults, attemptIndex);
+            if (topicNames == null || topicNames.stream().anyMatch(name -> name == null || name.isBlank())) {
+                throw new IllegalArgumentException("Kafka returned malformed topic names");
+            }
+            topicNames = topicNames.stream().sorted().toList();
 
             Map<String, TopicDescription> descriptions;
             if (topicNames.isEmpty()) {
@@ -179,14 +236,19 @@ public final class KafkaMetadataSnapshotCollector {
                             at, at));
                 }
             } else {
+                List<String> requestedTopicNames = List.copyOf(topicNames);
                 descriptions = await("partition-metadata", "describeTopics.allTopicNames",
-                        admin.describeTopics(topicNames).allTopicNames(),
-                        timeoutMs, sourceResults, attemptIndex);
+                        () -> admin.topicDescriptions(requestedTopicNames),
+                        timeoutMs, deadlineNanos, sourceResults, attemptIndex);
+                if (descriptions == null || !descriptions.keySet().equals(Set.copyOf(requestedTopicNames))
+                        || descriptions.values().stream().anyMatch(java.util.Objects::isNull)) {
+                    throw new IllegalArgumentException("Kafka returned incomplete topic descriptions");
+                }
             }
 
             Instant observedAt = Instant.now();
             FeatureMetadataEvidence featureEvidence = collectFeatureMetadata(
-                    admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex);
+                    admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
         } finally {
             admin.close(ADMIN_CLOSE_TIMEOUT);
@@ -208,49 +270,74 @@ public final class KafkaMetadataSnapshotCollector {
         }
     }
 
-    private static <T> T await(String source, String operation, KafkaFuture<T> future,
-                                int timeoutMs, List<ObservationSourceResult> sourceResults,
-                                int attemptIndex)
+    private static <T> T await(String source, String operation,
+            Supplier<org.apache.kafka.common.KafkaFuture<T>> request,
+            int timeoutMs, long deadlineNanos,
+            List<ObservationSourceResult> sourceResults, int attemptIndex)
             throws ExecutionException, InterruptedException, TimeoutException {
         Instant startedAt = Instant.now();
-        try {
-            T value = future.get(timeoutMs, TimeUnit.MILLISECONDS);
-            Instant completedAt = Instant.now();
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult(source,
+        Throwable lastFailure = null;
+        for (int attempt = 1; attempt <= MAX_REQUEST_ATTEMPTS; attempt++) {
+            long remainingNanos = deadlineNanos == Long.MAX_VALUE
+                    ? TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+                    : deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                lastFailure = new TimeoutException("Overall investigation deadline expired");
+                break;
+            }
+            long waitMs = Math.max(1, Math.min(timeoutMs,
+                    TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+            try {
+                T value = request.get().get(waitMs, TimeUnit.MILLISECONDS);
+                if (value == null) throw new IllegalArgumentException("Kafka returned a null response for " + operation);
+                if (sourceResults != null) sourceResults.add(new ObservationSourceResult(source,
                         ObservationSourceResult.Status.COMPLETE,
                         "poll-attempt:" + attemptIndex + "/" + source, null,
-                        startedAt, completedAt));
+                        startedAt, Instant.now()));
+                return value;
+            } catch (InterruptedException exception) {
+                if (sourceResults != null) sourceResults.add(new ObservationSourceResult(source,
+                        ObservationSourceResult.Status.FAILED, null,
+                        "Kafka Admin operation '" + operation + "' was interrupted.",
+                        startedAt, Instant.now()));
+                throw exception;
+            } catch (ExecutionException | TimeoutException exception) {
+                Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
+                        ? exception.getCause() : exception;
+                lastFailure = cause;
+                boolean retryable = exception instanceof TimeoutException || cause instanceof RetriableException;
+                if (!retryable || attempt == MAX_REQUEST_ATTEMPTS) break;
+                long backoff = INITIAL_BACKOFF_MS << (attempt - 1);
+                long remaining = deadlineNanos == Long.MAX_VALUE
+                        ? TimeUnit.MILLISECONDS.toNanos(timeoutMs) : deadlineNanos - System.nanoTime();
+                if (remaining <= TimeUnit.MILLISECONDS.toNanos(backoff)) {
+                    lastFailure = new TimeoutException("Overall investigation deadline expired during retry backoff");
+                    break;
+                }
+                Thread.sleep(backoff);
+            } catch (RuntimeException exception) {
+                lastFailure = exception;
+                break;
             }
-            return value;
-        } catch (TimeoutException | ExecutionException exception) {
-            if (sourceResults == null) {
-                if (exception instanceof TimeoutException timeout) throw timeout;
-                throw (ExecutionException) exception;
-            }
-            Instant completedAt = Instant.now();
-            String detail = "Kafka Admin operation '" + operation + "' failed: "
-                    + (exception.getMessage() == null
-                            ? exception.getClass().getSimpleName() : exception.getMessage());
-            sourceResults.add(new ObservationSourceResult(source,
-                    ObservationSourceResult.Status.FAILED, null, detail,
-                    startedAt, completedAt));
-            throw new SourceCollectionException(source, operation, exception);
-        } catch (InterruptedException exception) {
-            Instant completedAt = Instant.now();
-            String detail = "Kafka Admin operation '" + operation + "' was interrupted.";
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult(source,
-                        ObservationSourceResult.Status.FAILED, null, detail,
-                        startedAt, completedAt));
-            }
-            throw exception;
         }
+        String detail = "Kafka Admin operation '" + operation + "' failed after bounded attempts: "
+                + (lastFailure == null ? "unknown failure"
+                : lastFailure.getClass().getSimpleName() + ": " + lastFailure.getMessage());
+        if (sourceResults != null) {
+            sourceResults.add(new ObservationSourceResult(source,
+                    ObservationSourceResult.Status.FAILED, null, detail, startedAt, Instant.now()));
+            throw new SourceCollectionException(source, operation,
+                    lastFailure instanceof Exception e ? e : new RuntimeException(lastFailure));
+        }
+        if (lastFailure instanceof TimeoutException timeout) throw timeout;
+        if (lastFailure instanceof ExecutionException execution) throw execution;
+        if (lastFailure instanceof Exception exception) throw new ExecutionException(exception);
+        throw new ExecutionException(new IllegalStateException(detail));
     }
 
     private static Set<Integer> nodeIds(Collection<Node> nodes) {
         if (nodes == null) {
-            return Set.of();
+            throw new IllegalArgumentException("Kafka returned a null broker collection");
         }
         return nodes.stream()
                 .map(Node::id)
@@ -259,7 +346,7 @@ public final class KafkaMetadataSnapshotCollector {
 
     private static FeatureMetadataEvidence collectFeatureMetadata(
             Admin admin, Collection<Node> nodes, Instant observedAt, int timeoutMs,
-            List<ObservationSourceResult> sourceResults, int attemptIndex)
+            List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
             throws InterruptedException {
         Node source = nodes.stream()
                 .filter(node -> node != null)
@@ -277,9 +364,11 @@ public final class KafkaMetadataSnapshotCollector {
         try {
             FeatureMetadata metadata = await(
                     "feature-metadata", "describeFeatures.node-" + source.id(),
-                    admin.describeFeatures(new DescribeFeaturesOptions().nodeId(source.id()))
-                            .featureMetadata(),
-                    timeoutMs, sourceResults, attemptIndex);
+                    () -> admin.featureMetadata(source.id()),
+                    timeoutMs, deadlineNanos, sourceResults, attemptIndex);
+            if (metadata.supportedFeatures() == null || metadata.finalizedFeatures() == null) {
+                throw new IllegalArgumentException("Kafka returned incomplete feature metadata");
+            }
             Map<String, KafkaFeatureVersionSnapshot> features = new java.util.TreeMap<>();
             for (Map.Entry<String, SupportedVersionRange> entry : metadata.supportedFeatures().entrySet()) {
                 SupportedVersionRange range = entry.getValue();
@@ -322,7 +411,7 @@ public final class KafkaMetadataSnapshotCollector {
             Map<String, TopicDescription> descriptions,
             FeatureMetadataEvidence featureMetadataEvidence) {
 
-        if (nodes == null || descriptions == null) {
+        if (nodes == null || nodes.isEmpty() || descriptions == null) {
             throw new IllegalArgumentException("Kafka metadata collections are required");
         }
 
