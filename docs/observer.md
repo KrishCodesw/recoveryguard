@@ -84,7 +84,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 |---|---|---|
 | `--bootstrap-server` | Kafka bootstrap endpoints | Required |
 | `--client-config` | Kafka client properties file | Not set |
-| `--observations` | Number of snapshots | 5; 2–10000 |
+| `--observations` | Number of snapshots | 5; 2–200 |
 | `--interval-ms` | Delay between snapshots | 1000; 0–600000 |
 | `--timeout-ms` | Timeout for each Admin API request | 10000; 100–120000 |
 | `--deadline-ms` | Overall investigation deadline, including polls and interval waits | 300000; from `--timeout-ms` to 3600000 |
