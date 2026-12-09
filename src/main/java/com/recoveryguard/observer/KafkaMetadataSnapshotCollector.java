@@ -366,7 +366,7 @@ public final class KafkaMetadataSnapshotCollector {
     }
 
     private static FeatureMetadataEvidence collectFeatureMetadata(
-            Admin admin, Collection<Node> nodes, Instant observedAt, int timeoutMs,
+            AdminApi admin, Collection<Node> nodes, Instant observedAt, int timeoutMs,
             List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
             throws InterruptedException {
         Node source = nodes.stream()
