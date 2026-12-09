@@ -503,6 +503,21 @@ public final class SQLiteEvidenceStore {
         }
     }
 
+    /** Marks one active investigation interrupted during an orderly shutdown. */
+    public boolean interruptInvestigation(UUID investigationId) {
+        Objects.requireNonNull(investigationId, "investigationId is required");
+        try (Connection connection = openConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     UPDATE investigations SET status = 'INTERRUPTED'
+                     WHERE investigation_id = ? AND status = 'IN_PROGRESS'
+                     """)) {
+            statement.setString(1, investigationId.toString());
+            return statement.executeUpdate() == 1;
+        } catch (SQLException exception) {
+            throw new PersistenceException("Could not mark investigation interrupted", exception);
+        }
+    }
+
     /** Loads and verifies every raw snapshot for an investigation. */
     public List<ClusterMetadataSnapshot> loadObservations(UUID investigationId) {
         findInvestigation(investigationId);
