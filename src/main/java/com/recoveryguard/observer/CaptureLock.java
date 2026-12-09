@@ -54,11 +54,21 @@ final class CaptureLock implements AutoCloseable {
 
     @Override
     public void close() {
+        IOException failure = null;
         try {
             if (lock.isValid()) lock.release();
-            channel.close();
         } catch (IOException exception) {
-            throw new IllegalStateException("Could not release the evidence database capture lock", exception);
+            failure = exception;
+        } finally {
+            try {
+                channel.close();
+            } catch (IOException exception) {
+                if (failure == null) failure = exception;
+                else failure.addSuppressed(exception);
+            }
+        }
+        if (failure != null) {
+            throw new IllegalStateException("Could not release the evidence database capture lock", failure);
         }
     }
 }
