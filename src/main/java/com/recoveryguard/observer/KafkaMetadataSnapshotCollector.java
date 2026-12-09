@@ -47,7 +47,7 @@ public final class KafkaMetadataSnapshotCollector {
     private static final Duration ADMIN_CLOSE_TIMEOUT = Duration.ofSeconds(5);
     private static final int MAX_REQUEST_ATTEMPTS = 3;
     private static final int MAX_TOPICS_PER_SNAPSHOT = 5_000;
-    private static final int MAX_PARTITIONS_PER_SNAPSHOT = 10_000;
+    private static final int MAX_PARTITIONS_PER_SNAPSHOT = 5_000;
     private static final long INITIAL_BACKOFF_MS = 100;
     private final AdminApiFactory adminFactory;
 
