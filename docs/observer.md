@@ -97,7 +97,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 - The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline.
 - Authorization failures are not retried. The failed source and exception type are retained in the poll evidence.
 - A null, malformed, or incomplete response is not converted to an empty collection. The affected source is marked failed. If earlier sources completed, the poll is marked partial. A partial poll cannot support a healthy observer status.
-- The Admin client closes after each poll. Its close wait is limited to five seconds.
+- The Admin client closes after each poll. Its close wait uses the remaining investigation deadline and is capped at five seconds. After the deadline, the client receives an immediate-close request.
 - SQLite connections are opened for one store operation and closed by try-with-resources.
 - A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. Different database paths use separate locks and evidence.
 - A capture is limited to 200 observations. Each snapshot is limited to 1000 brokers, 5000 topics, 5000 partitions, 50000 partition-membership entries, and 1000 feature entries. These limits bound retained capture history and metadata size.
