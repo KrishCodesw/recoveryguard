@@ -102,7 +102,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 - A sidecar file lock serializes captures that use the same SQLite database. A second capture fails fast. Different database paths use separate locks and evidence.
 - A capture is limited to 200 observations, 5000 topics, and 5000 partitions per snapshot. These limits bound retained capture history and metadata size.
 - `observerHealth` reports the collection process. `kafkaHealth` is `NOT_ASSESSED`; successful metadata collection does not prove Kafka is healthy.
-## 4. TLS and SASL
+## 5. TLS and SASL
 
 Use `--client-config <path>` to supply Kafka client properties.
 
