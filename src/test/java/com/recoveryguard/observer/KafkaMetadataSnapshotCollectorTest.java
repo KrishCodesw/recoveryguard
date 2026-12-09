@@ -192,6 +192,25 @@ class KafkaMetadataSnapshotCollectorTest {
     }
 
     @Test
+    void marksBrokerSourceFailedWhenBrokerResponseIsMalformed() throws Exception {
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<java.util.Collection<Node>> nodes() {
+                return KafkaFuture.completedFuture(List.of());
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertNull(result.snapshot());
+        var source = result.attempt().sources().stream()
+                .filter(item -> item.source().equals("broker-metadata"))
+                .findFirst().orElseThrow();
+        assertEquals(com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED, source.status());
+        assertTrue(source.detail().contains("broker metadata"));
+    }
+
+    @Test
     void marksPartitionSourceFailedWhenTopicDescriptionIsIncomplete() throws Exception {
         FakeAdmin fake = new FakeAdmin() {
             @Override public KafkaFuture<Set<String>> topicNames() {
