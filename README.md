@@ -6,7 +6,7 @@ RecoveryGuard is a read-only system for collecting Kafka metadata around recover
 
 Kafka can restore service after a failure. Service restoration alone does not prove that acknowledged writes were preserved. RecoveryGuard is designed to make the available evidence, validation scope, and remaining uncertainty explicit.
 
-> **Development status (2026-12-06):** Active engineering prototype. Product Maven CI passes 106 tests. The Observer integration passes against the Lab Kafka 4.4.0 cluster. It validates RG-00, RG-01, five RG-06 acknowledgement-uncertainty runs, and five RG-08 observation-gap comparisons. The Product also persists broker rack labels, ELR candidate metadata, and Kafka supported/finalized feature levels in evidence schema version 3. Product is not production ready. RG-02 is under validation on a separate six-broker, three-controller Lab profile. RG-03, RG-04, the RG-05 recovery scenario, RG-07, and RG-09 remain open. Security profiles, public API, and release packaging remain incomplete.
+> **Development status (2026-12-06):** Active engineering prototype. Product Maven CI passes 106 tests. The Observer integration passes against the Lab Kafka 4.4.0 cluster. It validates RG-00, RG-01, five RG-06 acknowledgement-uncertainty runs, and five RG-08 observation-gap comparisons. The Product also persists broker rack labels, ELR candidate metadata, and Kafka supported/finalized feature levels in evidence schema version 4. Product is not production ready. RG-02 is under validation on a separate six-broker, three-controller Lab profile. RG-03, RG-04, the RG-05 recovery scenario, RG-07, and RG-09 remain open. Security profiles, public API, and release packaging remain incomplete.
 
 
 ##  Verified experiment milestone
