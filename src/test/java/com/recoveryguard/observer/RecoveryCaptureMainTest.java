@@ -44,6 +44,24 @@ class RecoveryCaptureMainTest {
     }
 
     @Test
+    void rejectsOverallDeadlineShorterThanRequestTimeout() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+
+        int exitCode = RecoveryCaptureMain.run(
+                new String[]{
+                        "--bootstrap-server", "localhost:29092",
+                        "--timeout-ms", "10000",
+                        "--deadline-ms", "5000"
+                },
+                new PrintStream(output),
+                new PrintStream(error));
+
+        assertEquals(2, exitCode);
+        assertTrue(error.toString().contains("--deadline-ms must be between --timeout-ms and 3600000"));
+    }
+
+    @Test
     void rejectsObservationCountOutsideSupportedRange() {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ByteArrayOutputStream error = new ByteArrayOutputStream();
@@ -57,6 +75,6 @@ class RecoveryCaptureMainTest {
                 new PrintStream(error));
 
         assertEquals(2, exitCode);
-        assertTrue(error.toString().contains("--observations must be between 2 and 10000"));
+        assertTrue(error.toString().contains("--observations must be between 2 and 100"));
     }
 }
