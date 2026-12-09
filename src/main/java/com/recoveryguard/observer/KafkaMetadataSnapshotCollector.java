@@ -137,8 +137,10 @@ public final class KafkaMetadataSnapshotCollector {
         } catch (SourceCollectionException exception) {
             String detail = exception.getMessage();
             completeUnattemptedSources(sources, detail);
-            ObservationPollAttempt.Status status = sources.stream().anyMatch(
-                    source -> source.status() == ObservationSourceResult.Status.COMPLETE)
+            boolean hasCompletedSource = sources.stream().anyMatch(
+                    source -> source.status() == ObservationSourceResult.Status.COMPLETE);
+            boolean malformedResponse = exception.getCause() instanceof IllegalArgumentException;
+            ObservationPollAttempt.Status status = hasCompletedSource || malformedResponse
                     ? ObservationPollAttempt.Status.PARTIAL : ObservationPollAttempt.Status.FAILED;
             ObservationPollAttempt attempt = new ObservationPollAttempt(attemptIndex, startedAt,
                     Instant.now(), status, null, sources, null, detail);
