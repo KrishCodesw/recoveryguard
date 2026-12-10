@@ -593,8 +593,10 @@ public final class KafkaMetadataSnapshotCollector {
                 || org.apache.kafka.common.Uuid.ZERO_UUID.equals(replica.replicaDirectoryId())
                 ? null : replica.replicaDirectoryId().toString();
         Long lastFetch = replica.lastFetchTimestamp().isPresent()
+                && replica.lastFetchTimestamp().getAsLong() >= 0
                 ? replica.lastFetchTimestamp().getAsLong() : null;
         Long lastCaughtUp = replica.lastCaughtUpTimestamp().isPresent()
+                && replica.lastCaughtUpTimestamp().getAsLong() >= 0
                 ? replica.lastCaughtUpTimestamp().getAsLong() : null;
         return new QuorumReplicaEvidence(replica.replicaId(), directoryId,
                 knownLogEndOffset, lagBehindLeader, lastFetch, lastCaughtUp);
