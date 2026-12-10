@@ -82,12 +82,12 @@ public record MetadataQuorumEvidence(
 
     public static MetadataQuorumEvidence unsupported(Instant observedAt, String detail) {
         return new MetadataQuorumEvidence(observedAt, CollectionStatus.UNSUPPORTED,
-                null, null, null, null, null, detail;
+                null, null, null, null, null, detail);
     }
 
     public static MetadataQuorumEvidence error(Instant observedAt, String detail) {
         return new MetadataQuorumEvidence(observedAt, CollectionStatus.ERROR,
-                null, null, null, List.of(), List.of(), detail);
+                null, null, null, null, null, detail);
     }
 
     private static void validateUniqueReplicaIds(List<QuorumReplicaEvidence> replicas, String label) {
