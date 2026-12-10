@@ -362,7 +362,8 @@ class SQLiteEvidenceStoreTest {
         ClusterMetadataSnapshot restored = store.loadObservations(investigationId).get(0);
         assertEquals(MetadataQuorumEvidence.CollectionStatus.UNAVAILABLE,
                 restored.metadataQuorumEvidence().status());
-        assertTrue(restored.metadataQuorumEvidence().voters().isEmpty());
+        assertNull(restored.metadataQuorumEvidence().voters());
+        assertNull(restored.metadataQuorumEvidence().observers());
         assertTrue(restored.metadataQuorumEvidence().detail().contains("not recorded"));
     }
 
