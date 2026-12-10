@@ -62,38 +62,10 @@ jobs:
               exec:java > "$QUORUM_EVIDENCE_FILE" 2>&1; then
               if grep -Fxq 'quorum.metadata.status=COLLECTED' "$QUORUM_EVIDENCE_FILE" \
                 && grep -Fxq 'quorum.voter.count=3' "$QUORUM_EVIDENCE_FILE" \
-                && grep -Eq '^quorum.leader.id=[1-3]
-          grep -Eq '^quorum.leader.id=[1-3]$' "$QUORUM_EVIDENCE_FILE"
-          grep -Fx 'quorum.voter.count=3' "$QUORUM_EVIDENCE_FILE"
-          grep -Fx 'quorum.voter.ids=1,2,3' "$QUORUM_EVIDENCE_FILE"
-          grep -Eq '^quorum.observer.count=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
-          grep -Eq '^quorum.observer.ids=.*$' "$QUORUM_EVIDENCE_FILE"
-          grep -Eq '^quorum.high.watermark=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
-          grep -Eq '^quorum.replica.max.lag=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
-          for node in 1 2 3; do
-            grep -Eq "^quorum.voter.${node}.log.end.offset=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
-            grep -Eq "^quorum.voter.${node}.lag=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
-          done
-
-      - name: Show Lab logs on failure
-        if: failure()
-        working-directory: .ci/recoveryguard-lab
-        run: docker compose logs --no-color | tee "$RUNNER_TEMP/recoveryguard-quorum/kafka-cluster.log"
-
-      - name: Preserve quorum evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: kraft-quorum-evidence-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/recoveryguard-quorum
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Stop Lab cluster
-        if: always()
-        working-directory: .ci/recoveryguard-lab
-        run: docker compose down --volumes --remove-orphans
- "$QUORUM_EVIDENCE_FILE"; then
+                && grep -Eq '^quorum.leader.id=[1-3]$' "$QUORUM_EVIDENCE_FILE" \
+                && grep -Eq '^quorum.voter.1.log.end.offset=[0-9]+$' "$QUORUM_EVIDENCE_FILE" \
+                && grep -Eq '^quorum.voter.2.log.end.offset=[0-9]+$' "$QUORUM_EVIDENCE_FILE" \
+                && grep -Eq '^quorum.voter.3.log.end.offset=[0-9]+$' "$QUORUM_EVIDENCE_FILE"; then
                 break
               fi
             fi
@@ -110,8 +82,8 @@ jobs:
           grep -Eq '^quorum.high.watermark=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
           grep -Eq '^quorum.replica.max.lag=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
           for node in 1 2 3; do
-            grep -Eq "^quorum.voter.${node}.log.end.offset=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
-            grep -Eq "^quorum.voter.${node}.lag=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
+            grep -Eq "^quorum.voter.\${node}.log.end.offset=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
+            grep -Eq "^quorum.voter.\${node}.lag=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
           done
 
       - name: Show Lab logs on failure
