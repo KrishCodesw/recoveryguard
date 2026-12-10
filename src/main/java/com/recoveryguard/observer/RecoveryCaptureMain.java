@@ -1,6 +1,7 @@
 package com.recoveryguard.observer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.recoveryguard.engine.CheckResult;
 import com.recoveryguard.engine.ExitCodes;
 import com.recoveryguard.engine.RecordIntegrityEvidence;
@@ -171,7 +172,8 @@ public final class RecoveryCaptureMain {
             VerdictResult validation = VerdictEngine.decide(checks);
             Report report = createReport(captureId, metadata, snapshots, timeline, validation,
                     pollAttempts, gapFindings);
-            ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+            ObjectMapper mapper = new ObjectMapper().findAndRegisterModules()
+                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
             String json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report);
             try {
                 ReportSchemaValidator.validate(json);
@@ -275,6 +277,7 @@ public final class RecoveryCaptureMain {
             Report report = createReport(options.captureIdInput(), metadata, snapshots, timeline,
                     validation, attempts, gaps);
             String json = new ObjectMapper().findAndRegisterModules()
+                    .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
                     .writerWithDefaultPrettyPrinter().writeValueAsString(report);
             try {
                 ReportSchemaValidator.validate(json);
