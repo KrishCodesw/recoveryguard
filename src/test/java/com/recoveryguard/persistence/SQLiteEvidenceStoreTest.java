@@ -375,15 +375,34 @@ class SQLiteEvidenceStoreTest {
                         new QuorumReplicaEvidence(3, "dir-3", 45L, 5L, null, null),
                         new QuorumReplicaEvidence(1, "dir-1", 50L, 0L, null, null),
                         new QuorumReplicaEvidence(2, "dir-2", 48L, 2L, null, null)),
-                List.of(), null);
+                List.of(
+                        new QuorumReplicaEvidence(5, "dir-5", 40L, 10L, null, null),
+                        new QuorumReplicaEvidence(4, "dir-4", 42L, 8L, null, null)),
+                null);
+        MetadataQuorumEvidence reordered = new MetadataQuorumEvidence(firstTime,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                1, 3L, 50L,
+                List.of(
+                        new QuorumReplicaEvidence(1, "dir-1", 50L, 0L, null, null),
+                        new QuorumReplicaEvidence(2, "dir-2", 48L, 2L, null, null),
+                        new QuorumReplicaEvidence(3, "dir-3", 45L, 5L, null, null)),
+                List.of(
+                        new QuorumReplicaEvidence(4, "dir-4", 42L, 8L, null, null),
+                        new QuorumReplicaEvidence(5, "dir-5", 40L, 10L, null, null)),
+                null);
         ClusterMetadataSnapshot snapshot = new ClusterMetadataSnapshot(
                 "cluster-1", firstTime, Set.of(1, 2, 3), Map.of(), Map.of(),
                 FeatureMetadataEvidence.unavailable(firstTime, "not requested"), quorum);
+        ClusterMetadataSnapshot reorderedSnapshot = new ClusterMetadataSnapshot(
+                "cluster-1", firstTime, Set.of(1, 2, 3), Map.of(), Map.of(),
+                FeatureMetadataEvidence.unavailable(firstTime, "not requested"), reordered);
         EvidenceJsonCodec codec = new EvidenceJsonCodec();
 
-        assertEquals(codec.encodeSnapshot(snapshot), codec.encodeSnapshot(snapshot));
+        assertEquals(codec.encodeSnapshot(snapshot), codec.encodeSnapshot(reorderedSnapshot));
         assertTrue(codec.encodeSnapshot(snapshot).indexOf("\"replicaId\":1")
                 < codec.encodeSnapshot(snapshot).indexOf("\"replicaId\":2"));
+        assertTrue(codec.encodeSnapshot(snapshot).indexOf("\"replicaId\":4")
+                < codec.encodeSnapshot(snapshot).indexOf("\"replicaId\":5"));
     }
 
     private static String observationHash(UUID investigationId, int index,
