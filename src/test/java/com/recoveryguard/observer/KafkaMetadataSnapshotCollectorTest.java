@@ -6,8 +6,10 @@ import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.MetadataQuorumEvidence;
 import com.recoveryguard.evidence.QuorumReplicaEvidence;
 import org.apache.kafka.common.Node;
+import org.apache.kafka.common.Uuid;
 import org.apache.kafka.common.TopicPartitionInfo;
 import org.apache.kafka.clients.admin.TopicDescription;
+import org.apache.kafka.clients.admin.QuorumInfo;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.errors.AuthorizationException;
 import org.apache.kafka.common.errors.DisconnectException;
@@ -466,6 +468,132 @@ class KafkaMetadataSnapshotCollectorTest {
         assertNull(evidence.highWatermark());
         assertNull(evidence.voters().get(0).logEndOffset());
         assertNull(evidence.voters().get(0).lagBehindLeader());
+    }
+
+    @Test
+    void mapsRawKafkaQuorumValuesIncludingLagAndTimestamps() {
+        Uuid leaderDirectory = Uuid.randomUuid();
+        Uuid followerDirectory = Uuid.randomUuid();
+        QuorumInfo raw = rawQuorum(1, 7L, 120L,
+                List.of(
+                        rawReplica(1, leaderDirectory, 125L, 5_000L, 4_900L),
+                        rawReplica(2, followerDirectory, 122L, 4_950L, 4_800L)),
+                List.of(rawReplica(3, Uuid.ZERO_UUID, 100L, -1L, -1L)));
+
+        MetadataQuorumEvidence evidence =
+                KafkaMetadataSnapshotCollector.mapMetadataQuorum(raw, observedAt);
+
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.COLLECTED, evidence.status());
+        assertEquals(1, evidence.leaderId());
+        assertEquals(7L, evidence.leaderEpoch());
+        assertEquals(120L, evidence.highWatermark());
+        assertEquals(leaderDirectory.toString(), evidence.voters().get(0).directoryId());
+        assertEquals(125L, evidence.voters().get(0).logEndOffset());
+        assertEquals(0L, evidence.voters().get(0).lagBehindLeader());
+        assertEquals(5_000L, evidence.voters().get(0).lastFetchTimestamp());
+        assertEquals(4_900L, evidence.voters().get(0).lastCaughtUpTimestamp());
+        assertEquals(122L, evidence.voters().get(1).logEndOffset());
+        assertEquals(3L, evidence.voters().get(1).lagBehindLeader());
+        assertEquals(100L, evidence.observers().get(0).logEndOffset());
+        assertEquals(25L, evidence.observers().get(0).lagBehindLeader());
+        assertNull(evidence.observers().get(0).directoryId());
+        assertNull(evidence.observers().get(0).lastFetchTimestamp());
+        assertNull(evidence.observers().get(0).lastCaughtUpTimestamp());
+    }
+
+    @Test
+    void mapsKafkaUnknownSentinelsToUnavailableValues() {
+        QuorumInfo raw = rawQuorum(-1, -1L, -1L,
+                List.of(rawReplica(1, Uuid.ZERO_UUID, -1L, -1L, -1L)), List.of());
+
+        MetadataQuorumEvidence evidence =
+                KafkaMetadataSnapshotCollector.mapMetadataQuorum(raw, observedAt);
+
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.COLLECTED, evidence.status());
+        assertNull(evidence.leaderId());
+        assertNull(evidence.leaderEpoch());
+        assertNull(evidence.highWatermark());
+        assertNull(evidence.voters().get(0).directoryId());
+        assertNull(evidence.voters().get(0).logEndOffset());
+        assertNull(evidence.voters().get(0).lagBehindLeader());
+        assertNull(evidence.voters().get(0).lastFetchTimestamp());
+        assertNull(evidence.voters().get(0).lastCaughtUpTimestamp());
+    }
+
+    @Test
+    void rejectsNullOrStructurallyMalformedRawKafkaQuorumResponses() {
+        assertThrows(IllegalArgumentException.class,
+                () -> KafkaMetadataSnapshotCollector.mapMetadataQuorum(null, observedAt));
+
+        QuorumInfo missingLeader = rawQuorum(9, 1L, 1L,
+                List.of(rawReplica(1, Uuid.ZERO_UUID, 1L, -1L, -1L)), List.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> KafkaMetadataSnapshotCollector.mapMetadataQuorum(missingLeader, observedAt));
+    }
+
+    private static QuorumInfo rawQuorum(
+            int leaderId, long leaderEpoch, long highWatermark,
+            List<QuorumInfo.ReplicaState> voters, List<QuorumInfo.ReplicaState> observers) {
+        try {
+            var constructor = java.util.Arrays.stream(QuorumInfo.class.getDeclaredConstructors())
+                    .filter(candidate -> candidate.getParameterCount() == 6)
+                    .findFirst().orElseThrow();
+            constructor.setAccessible(true);
+            Object[] arguments = new Object[6];
+            Class<?>[] types = constructor.getParameterTypes();
+            int longIndex = 0;
+            int listIndex = 0;
+            for (int index = 0; index < types.length; index++) {
+                if (types[index] == int.class || types[index] == Integer.class) {
+                    arguments[index] = leaderId;
+                } else if (types[index] == long.class || types[index] == Long.class) {
+                    arguments[index] = longIndex++ == 0 ? leaderEpoch : highWatermark;
+                } else if (List.class.isAssignableFrom(types[index])) {
+                    arguments[index] = listIndex++ == 0 ? voters : observers;
+                } else if (Map.class.isAssignableFrom(types[index])) {
+                    arguments[index] = Map.of();
+                } else {
+                    throw new IllegalStateException("Unexpected QuorumInfo constructor parameter: " + types[index]);
+                }
+            }
+            return (QuorumInfo) constructor.newInstance(arguments);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("Could not construct raw Kafka QuorumInfo for mapper test", exception);
+        }
+    }
+
+    private static QuorumInfo.ReplicaState rawReplica(
+            int replicaId, Uuid directoryId, long logEndOffset,
+            long lastFetchTimestamp, long lastCaughtUpTimestamp) {
+        try {
+            var constructor = java.util.Arrays.stream(QuorumInfo.ReplicaState.class.getDeclaredConstructors())
+                    .filter(candidate -> candidate.getParameterCount() == 5)
+                    .findFirst().orElseThrow();
+            constructor.setAccessible(true);
+            Object[] arguments = new Object[5];
+            Class<?>[] types = constructor.getParameterTypes();
+            int longIndex = 0;
+            for (int index = 0; index < types.length; index++) {
+                if (types[index] == int.class || types[index] == Integer.class) {
+                    arguments[index] = replicaId;
+                } else if (types[index] == long.class || types[index] == Long.class) {
+                    arguments[index] = logEndOffset;
+                } else if (types[index] == Uuid.class) {
+                    arguments[index] = directoryId;
+                } else if (java.util.Optional.class.isAssignableFrom(types[index])) {
+                    arguments[index] = directoryId == null || Uuid.ZERO_UUID.equals(directoryId)
+                            ? java.util.Optional.empty() : java.util.Optional.of(directoryId);
+                } else if (java.util.OptionalLong.class.isAssignableFrom(types[index])) {
+                    arguments[index] = java.util.OptionalLong.of(
+                            longIndex++ == 0 ? lastFetchTimestamp : lastCaughtUpTimestamp);
+                } else {
+                    throw new IllegalStateException("Unexpected ReplicaState constructor parameter: " + types[index]);
+                }
+            }
+            return (QuorumInfo.ReplicaState) constructor.newInstance(arguments);
+        } catch (ReflectiveOperationException exception) {
+            throw new AssertionError("Could not construct raw Kafka ReplicaState for mapper test", exception);
+        }
     }
 
     private void assertSourceStatus(
