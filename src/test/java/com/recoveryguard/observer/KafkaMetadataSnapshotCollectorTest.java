@@ -502,7 +502,10 @@ class KafkaMetadataSnapshotCollectorTest {
 
         @Override public KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant at) {
             if (failure != null) throw failure;
-            return KafkaFuture.completedFuture(response);
+            if (response == null) return KafkaFuture.completedFuture(null);
+            return KafkaFuture.completedFuture(new MetadataQuorumEvidence(
+                    at, response.status(), response.leaderId(), response.leaderEpoch(),
+                    response.highWatermark(), response.voters(), response.observers(), response.detail()));
         }
     }
 
