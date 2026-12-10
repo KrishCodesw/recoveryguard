@@ -561,7 +561,7 @@ public final class KafkaMetadataSnapshotCollector {
         }
     }
 
-    private static MetadataQuorumEvidence mapMetadataQuorum(QuorumInfo info, Instant observedAt) {
+    static MetadataQuorumEvidence mapMetadataQuorum(QuorumInfo info, Instant observedAt) {
         if (info == null || info.voters() == null || info.observers() == null
                 || info.voters().isEmpty()
                 || info.voters().size() + info.observers().size() > MAX_BROKERS_PER_SNAPSHOT) {
