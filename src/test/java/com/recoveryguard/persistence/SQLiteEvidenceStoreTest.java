@@ -268,6 +268,44 @@ class SQLiteEvidenceStoreTest {
     }
 
     @Test
+    void persistsAndReloadsQuorumTimelineEvents() {
+        SQLiteEvidenceStore store = newStore();
+        store.initialize();
+        ClusterMetadataSnapshot first = quorumSnapshot(firstTime, 1, List.of(1, 2));
+        ClusterMetadataSnapshot second = quorumSnapshot(secondTime, 2, List.of(2, 3));
+        UUID investigationId = store.createInvestigation("cluster-1", firstTime);
+        store.appendObservation(investigationId, 0, first);
+        store.appendObservation(investigationId, 1, second);
+
+        RecoveryTimeline timeline = new RecoveryTimelineReconstructor()
+                .reconstruct(List.of(first, second));
+        store.persistTimeline(investigationId, timeline);
+
+        RecoveryTimeline restored = store.loadTimeline(investigationId);
+        assertEquals(timeline, restored);
+        assertTrue(restored.entries().stream().anyMatch(entry ->
+                entry.type() == com.recoveryguard.evidence.TimelineEntryType.QUORUM_EVENT
+                        && entry.event().signal()
+                                == com.recoveryguard.evidence.RecoverySignal.QUORUM_LEADER_CHANGED));
+        assertTrue(restored.entries().stream().anyMatch(entry ->
+                entry.type() == com.recoveryguard.evidence.TimelineEntryType.QUORUM_EVENT
+                        && entry.event().signal()
+                                == com.recoveryguard.evidence.RecoverySignal.QUORUM_VOTERS_CHANGED));
+    }
+
+    private ClusterMetadataSnapshot quorumSnapshot(Instant observedAt, int leaderId, List<Integer> voterIds) {
+        List<QuorumReplicaEvidence> voters = voterIds.stream()
+                .map(id -> new QuorumReplicaEvidence(id, "dir-" + id, 100L, 0L, null, null))
+                .toList();
+        MetadataQuorumEvidence quorum = new MetadataQuorumEvidence(observedAt,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                leaderId, 5L, 100L, voters, List.of(), null);
+        return new ClusterMetadataSnapshot("cluster-1", observedAt, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(observedAt, "feature metadata not requested"),
+                quorum);
+    }
+
+    @Test
     void readsLegacySchemaV3SnapshotWithoutQuorumFieldsAsUnavailable() throws Exception {
         SQLiteEvidenceStore store = newStore();
         store.initialize();
