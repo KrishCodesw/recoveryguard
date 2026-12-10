@@ -67,6 +67,9 @@ public final class RecoveryCaptureMain {
                 usage(output);
                 return 0;
             }
+            if (options.evaluateInvestigationId() != null) {
+                return evaluateStoredEvidence(options, output, error);
+            }
         } catch (IllegalArgumentException exception) {
             error.println("Argument error: " + exception.getMessage());
             usage(error);
@@ -234,6 +237,69 @@ public final class RecoveryCaptureMain {
         }
     }
 
+    private static int evaluateStoredEvidence(Options options, java.io.PrintStream output,
+                                               java.io.PrintStream error) {
+        try (CaptureLock ignored = CaptureLock.acquire(options.database())) {
+            SQLiteEvidenceStore store = new SQLiteEvidenceStore(options.database(), PRODUCT_VERSION);
+            store.initialize();
+            InvestigationMetadata metadata = store.findInvestigation(options.evaluateInvestigationId());
+            if (metadata.status() != InvestigationStatus.COMPLETED) {
+                throw new IllegalArgumentException("only completed investigations can be evaluated");
+            }
+            List<ClusterMetadataSnapshot> snapshots = store.loadObservations(metadata.investigationId());
+            if (snapshots.size() < 2) {
+                throw new IllegalArgumentException("evidence bundle must contain at least two observations");
+            }
+            RecoveryTimeline timeline = store.loadTimeline(metadata.investigationId());
+            List<ObservationPollAttempt> attempts = store.loadPollAttempts(options.captureIdInput());
+            if (attempts.isEmpty()) {
+                throw new IllegalArgumentException("capture ID has no poll-attempt evidence in this database");
+            }
+            LoadedRecordIntegrityEvidence recordEvidence = options.recordEvidence() == null ? null
+                    : new JsonRecordIntegrityEvidenceSource().load(options.recordEvidence());
+            if (recordEvidence != null) {
+                validateRecordEvidence(recordEvidence.evidence(), options.expectedRunId(),
+                        metadata.clusterId(), snapshots);
+            }
+            ObservationGapPolicy policy = new ObservationGapPolicy(null, null);
+            Instant evaluatedAt = Instant.now();
+            List<ObservationGapFinding> gaps = ObservationGapAnalyzer.analyze(attempts, policy, evaluatedAt);
+            List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluateWithObservationAttempts(
+                    metadata.investigationId().toString(), metadata.clusterId(), true, true,
+                    attempts.size(), snapshots, timeline, recordEvidence, attempts, policy, evaluatedAt);
+            VerdictResult validation = VerdictEngine.decide(checks);
+            Report report = createReport(options.captureIdInput(), metadata, snapshots, timeline,
+                    validation, attempts, gaps);
+            String json = new ObjectMapper().findAndRegisterModules()
+                    .writerWithDefaultPrettyPrinter().writeValueAsString(report);
+            try {
+                ReportSchemaValidator.validate(json);
+            } catch (IOException schemaFailure) {
+                throw new IllegalStateException("Generated report failed schema validation", schemaFailure);
+            }
+            printSummary(error, report);
+            if (options.report() == null) {
+                output.println(json);
+            } else {
+                Path parent = options.report().toAbsolutePath().normalize().getParent();
+                if (parent != null) Files.createDirectories(parent);
+                Files.writeString(options.report(), json + System.lineSeparator());
+                output.println("Final report written: " + options.report());
+            }
+            return ExitCodes.from(validation);
+        } catch (IllegalArgumentException exception) {
+            error.println("Invalid evidence or input: " + exception.getMessage());
+            return ExitCodes.INVALID_INPUT;
+        } catch (IOException exception) {
+            error.println("Invalid evidence input: " + exception.getMessage());
+            return ExitCodes.INVALID_INPUT;
+        } catch (Exception exception) {
+            error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
+                    + ": " + exception.getMessage());
+            return ExitCodes.EXECUTION_ERROR;
+        }
+    }
+
     private static void validateRecordEvidence(
             RecordIntegrityEvidence evidence, String expectedRunId,
             String expectedClusterId, List<ClusterMetadataSnapshot> snapshots) {
@@ -394,6 +460,8 @@ public final class RecoveryCaptureMain {
         Path report = null;
         Path recordEvidence = null;
         String expectedRunId = null;
+        UUID evaluateInvestigationId = null;
+        UUID captureIdInput = null;
         int observations = DEFAULT_OBSERVATIONS;
         int interval = DEFAULT_INTERVAL_MS;
         int timeout = DEFAULT_TIMEOUT_MS;
@@ -411,6 +479,8 @@ public final class RecoveryCaptureMain {
                 case "--report" -> report = Path.of(value(args, ++index, option));
                 case "--record-evidence" -> recordEvidence = Path.of(value(args, ++index, option));
                 case "--expected-run-id" -> expectedRunId = value(args, ++index, option);
+                case "--evaluate-investigation" -> evaluateInvestigationId = uuid(args, ++index, option);
+                case "--capture-id" -> captureIdInput = uuid(args, ++index, option);
                 case "--observations" -> observations = integer(args, ++index, option);
                 case "--interval-ms" -> interval = integer(args, ++index, option);
                 case "--timeout-ms" -> timeout = integer(args, ++index, option);
@@ -422,16 +492,23 @@ public final class RecoveryCaptureMain {
 
         if (help) {
             return new Options(bootstrap, config, database, report, recordEvidence, expectedRunId,
-                    observations, interval, timeout, maxSampleAgeMs, deadlineMs, true);
+                    evaluateInvestigationId, captureIdInput, observations, interval, timeout, maxSampleAgeMs, deadlineMs, true);
+        }
+        boolean evaluateExisting = evaluateInvestigationId != null || captureIdInput != null;
+        if (evaluateExisting && (evaluateInvestigationId == null || captureIdInput == null)) {
+            throw new IllegalArgumentException("--evaluate-investigation and --capture-id must be used together");
+        }
+        if (evaluateExisting && bootstrap != null) {
+            throw new IllegalArgumentException("--bootstrap-server cannot be used with stored-evidence evaluation");
+        }
+        if (!evaluateExisting && (bootstrap == null || bootstrap.isBlank())) {
+            throw new IllegalArgumentException("--bootstrap-server is required");
         }
         if (recordEvidence != null && (expectedRunId == null || expectedRunId.isBlank())) {
             throw new IllegalArgumentException("--expected-run-id is required with --record-evidence");
         }
         if (recordEvidence == null && expectedRunId != null) {
             throw new IllegalArgumentException("--expected-run-id requires --record-evidence");
-        }
-        if (bootstrap == null || bootstrap.isBlank()) {
-            throw new IllegalArgumentException("--bootstrap-server is required");
         }
         if (observations < 2 || observations > MAX_OBSERVATIONS) {
             throw new IllegalArgumentException("--observations must be between 2 and " + MAX_OBSERVATIONS);
@@ -449,7 +526,15 @@ public final class RecoveryCaptureMain {
             throw new IllegalArgumentException("--deadline-ms must be between --timeout-ms and 3600000");
         }
         return new Options(bootstrap, config, database, report, recordEvidence, expectedRunId,
-                observations, interval, timeout, maxSampleAgeMs, deadlineMs, false);
+                evaluateInvestigationId, captureIdInput, observations, interval, timeout, maxSampleAgeMs, deadlineMs, false);
+    }
+
+    private static UUID uuid(String[] args, int index, String option) {
+        try {
+            return UUID.fromString(value(args, index, option));
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(option + " must be a UUID");
+        }
     }
 
     private static String value(String[] args, int index, String option) {
@@ -469,6 +554,7 @@ public final class RecoveryCaptureMain {
 
     private static void usage(java.io.PrintStream output) {
         output.println("Usage: RecoveryCaptureMain --bootstrap-server <host:port[,host:port...]>");
+        output.println("       OR --database <sqlite-file> --evaluate-investigation <uuid> --capture-id <uuid>");
         output.println("       [--client-config <properties-file>] [--database <sqlite-file>]");
         output.println("       [--observations <2..200>] [--interval-ms <0..600000>]");
         output.println("       [--timeout-ms <100..120000>] [--deadline-ms <timeout..3600000>]");
@@ -485,6 +571,8 @@ public final class RecoveryCaptureMain {
             Path report,
             Path recordEvidence,
             String expectedRunId,
+            UUID evaluateInvestigationId,
+            UUID captureIdInput,
             int observations,
             int intervalMs,
             int timeoutMs,
