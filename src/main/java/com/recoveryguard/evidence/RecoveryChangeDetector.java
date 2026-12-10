@@ -90,10 +90,10 @@ public final class RecoveryChangeDetector {
             return;
         }
 
-        if (before.leaderId() != null && after.leaderId() != null
-                && !before.leaderId().equals(after.leaderId())) {
+        if (!Objects.equals(before.leaderId(), after.leaderId())
+                && (before.leaderId() != null || after.leaderId() != null)) {
             events.add(event(current, RecoverySignal.QUORUM_LEADER_CHANGED,
-                    Set.of(), Set.of(before.leaderId(), after.leaderId())));
+                    Set.of(), changedLeaderIds(before.leaderId(), after.leaderId())));
         }
 
         Set<Integer> beforeVoters = before.voters().stream()
