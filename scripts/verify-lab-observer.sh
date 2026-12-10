@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# exec:java runs in Maven's JVM. Keep the test harness alive so it can inspect
+# the report; direct CLI use still returns the declared process exit code.
+export MAVEN_OPTS="${MAVEN_OPTS:-} -Drecoveryguard.suppressSystemExit=true"
+
 bootstrap_servers="${KAFKA_BOOTSTRAP_SERVERS:-localhost:29092}"
 lab_dir=".ci/recoveryguard-lab"
 
