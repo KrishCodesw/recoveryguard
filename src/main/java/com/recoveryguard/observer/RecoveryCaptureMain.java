@@ -2,6 +2,8 @@ package com.recoveryguard.observer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recoveryguard.engine.CheckResult;
+import com.recoveryguard.engine.ExitCodes;
+import com.recoveryguard.engine.RecordIntegrityEvidence;
 import com.recoveryguard.engine.JsonRecordIntegrityEvidenceSource;
 import com.recoveryguard.engine.LoadedRecordIntegrityEvidence;
 import com.recoveryguard.engine.RecoveryEvidenceEvaluator;
@@ -141,6 +143,10 @@ public final class RecoveryCaptureMain {
             LoadedRecordIntegrityEvidence recordEvidence = options.recordEvidence() == null
                     ? null
                     : new JsonRecordIntegrityEvidenceSource().load(options.recordEvidence());
+            if (recordEvidence != null) {
+                validateRecordEvidence(recordEvidence.evidence(), options.expectedRunId(),
+                        metadata.clusterId(), snapshots);
+            }
             ObservationGapPolicy gapPolicy = new ObservationGapPolicy(
                     options.intervalMs() > 0 ? Duration.ofMillis(options.intervalMs()) : null,
                     options.maxSampleAgeMs() > 0 ? Duration.ofMillis(options.maxSampleAgeMs()) : null);
@@ -164,6 +170,12 @@ public final class RecoveryCaptureMain {
                     pollAttempts, gapFindings);
             ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
             String json = mapper.writerWithDefaultPrettyPrinter().writeValueAsString(report);
+            try {
+                ReportSchemaValidator.validate(json);
+            } catch (IOException schemaFailure) {
+                throw new IllegalStateException("Generated report failed schema validation", schemaFailure);
+            }
+            printSummary(error, report);
             if (options.report() == null) {
                 output.println(json);
             } else {
@@ -178,7 +190,7 @@ public final class RecoveryCaptureMain {
                 output.println("recovery.verdict=" + validation.verdict());
                 output.println("data.integrity.verdict=" + validation.dataIntegrityVerdict());
             }
-            return 0;
+            return ExitCodes.from(validation);
         } catch (InterruptedException exception) {
             if (store != null && captureId != null
                     && lastPersistedAttemptIndex + 1 < options.observations()) {
@@ -206,14 +218,58 @@ public final class RecoveryCaptureMain {
             Thread.currentThread().interrupt();
             error.println("Metadata capture was interrupted. The active investigation remains incomplete; the interrupted poll evidence was retained."
                     + (captureId == null ? "" : " capture.id=" + captureId));
-            return 130;
+            return ExitCodes.EXECUTION_ERROR;
+        } catch (IllegalArgumentException exception) {
+            error.println("Invalid evidence or input: " + exception.getMessage());
+            return ExitCodes.INVALID_INPUT;
+        } catch (IOException exception) {
+            error.println("Invalid evidence input: " + exception.getMessage());
+            return ExitCodes.INVALID_INPUT;
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             error.println("Metadata capture failed: "
                     + cause.getClass().getSimpleName() + ": " + cause.getMessage()
                     + (captureId == null ? "" : " capture.id=" + captureId));
-            return 1;
+            return ExitCodes.EXECUTION_ERROR;
         }
+    }
+
+    private static void validateRecordEvidence(
+            RecordIntegrityEvidence evidence, String expectedRunId,
+            String expectedClusterId, List<ClusterMetadataSnapshot> snapshots) {
+        if (!expectedRunId.equals(evidence.runId())) {
+            throw new IllegalArgumentException("record evidence runId does not match --expected-run-id");
+        }
+        if (!expectedClusterId.equals(evidence.clusterId())) {
+            throw new IllegalArgumentException("record evidence clusterId does not match the investigation");
+        }
+        java.util.Set<String> metadataTopics = snapshots.stream()
+                .flatMap(snapshot -> snapshot.partitions().keySet().stream())
+                .map(com.recoveryguard.evidence.PartitionRef::topic)
+                .collect(java.util.stream.Collectors.toSet());
+        java.util.Set<String> evidenceTopics = new java.util.HashSet<>();
+        evidence.producerAcknowledgements().outcomes().stream()
+                .filter(outcome -> outcome.outcome() == RecordIntegrityEvidence.ProducerOutcome.ACKNOWLEDGED)
+                .map(RecordIntegrityEvidence.ProducerRecordOutcome::topic)
+                .forEach(evidenceTopics::add);
+        evidence.postRecoveryReadback().records().stream()
+                .map(RecordIntegrityEvidence.ObservedRecord::topic).forEach(evidenceTopics::add);
+        if (evidenceTopics.size() > 1) {
+            throw new IllegalArgumentException("record evidence topic scope does not match the single-topic validation contract");
+        }
+        if (!metadataTopics.containsAll(evidenceTopics)) {
+            throw new IllegalArgumentException("record evidence topic is outside the captured investigation scope");
+        }
+    }
+
+    private static void printSummary(java.io.PrintStream output, Report report) {
+        output.println("RecoveryGuard investigation: " + report.investigationId());
+        output.println("Cluster: " + report.clusterId());
+        output.println("Recovery verdict: " + report.recoveryVerdict());
+        output.println("Data-integrity verdict: " + report.integrityVerdict());
+        output.println("Checks: " + report.checks().size());
+        output.println("Limitations: " + report.limitations().size());
+        output.println("Exit code: " + ExitCodes.from(report.validation()));
     }
 
     static int appendDeadlineSkippedPolls(
@@ -275,14 +331,25 @@ public final class RecoveryCaptureMain {
                 ))
                 .toList();
 
+        List<String> topics = first.partitions().keySet().stream()
+                .map(com.recoveryguard.evidence.PartitionRef::topic).distinct().sorted().toList();
+        List<String> evidenceReferences = validation.checkEvaluations().stream()
+                .flatMap(check -> check.evidenceRefs().stream()).distinct().sorted().toList();
         return new Report(
-                4,
+                5,
                 captureId,
                 metadata.investigationId(),
                 metadata.clusterId(),
                 metadata.status().name(),
                 metadata.startedAt(),
                 metadata.completedAt(),
+                metadata.productVersion(),
+                "NOT_EXPOSED_BY_KAFKA_ADMIN_API",
+                new Scope("CLUSTER_METADATA", topics),
+                validation.verdict().name(),
+                validation.dataIntegrityVerdict().name(),
+                validation.checkEvaluations(),
+                evidenceReferences,
                 snapshots.size(),
                 timeline.entries().size(),
                 first.brokerIds().size(),
@@ -326,6 +393,7 @@ public final class RecoveryCaptureMain {
         Path database = Path.of("recoveryguard-evidence.db");
         Path report = null;
         Path recordEvidence = null;
+        String expectedRunId = null;
         int observations = DEFAULT_OBSERVATIONS;
         int interval = DEFAULT_INTERVAL_MS;
         int timeout = DEFAULT_TIMEOUT_MS;
@@ -342,6 +410,7 @@ public final class RecoveryCaptureMain {
                 case "--database" -> database = Path.of(value(args, ++index, option));
                 case "--report" -> report = Path.of(value(args, ++index, option));
                 case "--record-evidence" -> recordEvidence = Path.of(value(args, ++index, option));
+                case "--expected-run-id" -> expectedRunId = value(args, ++index, option);
                 case "--observations" -> observations = integer(args, ++index, option);
                 case "--interval-ms" -> interval = integer(args, ++index, option);
                 case "--timeout-ms" -> timeout = integer(args, ++index, option);
@@ -352,8 +421,14 @@ public final class RecoveryCaptureMain {
         }
 
         if (help) {
-            return new Options(bootstrap, config, database, report, recordEvidence,
+            return new Options(bootstrap, config, database, report, recordEvidence, expectedRunId,
                     observations, interval, timeout, maxSampleAgeMs, deadlineMs, true);
+        }
+        if (recordEvidence != null && (expectedRunId == null || expectedRunId.isBlank())) {
+            throw new IllegalArgumentException("--expected-run-id is required with --record-evidence");
+        }
+        if (recordEvidence == null && expectedRunId != null) {
+            throw new IllegalArgumentException("--expected-run-id requires --record-evidence");
         }
         if (bootstrap == null || bootstrap.isBlank()) {
             throw new IllegalArgumentException("--bootstrap-server is required");
@@ -373,7 +448,7 @@ public final class RecoveryCaptureMain {
         if (deadlineMs < timeout || deadlineMs > 3_600_000) {
             throw new IllegalArgumentException("--deadline-ms must be between --timeout-ms and 3600000");
         }
-        return new Options(bootstrap, config, database, report, recordEvidence,
+        return new Options(bootstrap, config, database, report, recordEvidence, expectedRunId,
                 observations, interval, timeout, maxSampleAgeMs, deadlineMs, false);
     }
 
@@ -399,7 +474,8 @@ public final class RecoveryCaptureMain {
         output.println("       [--timeout-ms <100..120000>] [--deadline-ms <timeout..3600000>]");
         output.println("       [--max-sample-age-ms <0..3600000>]");
         output.println("       [--report <json-file>]");
-        output.println("       [--record-evidence <external-json-file>] [--help]");
+        output.println("       [--record-evidence <external-json-file> --expected-run-id <run-id>] [--help]");
+        output.println("Exit codes: 0 validated; 10 failure; 20 inconclusive/not observed; 30 invalid input; 40 execution error.");
     }
 
     private record Options(
@@ -408,6 +484,7 @@ public final class RecoveryCaptureMain {
             Path database,
             Path report,
             Path recordEvidence,
+            String expectedRunId,
             int observations,
             int intervalMs,
             int timeoutMs,
@@ -424,6 +501,13 @@ public final class RecoveryCaptureMain {
             String status,
             Instant startedAt,
             Instant completedAt,
+            String productVersion,
+            String kafkaVersion,
+            Scope scope,
+            String recoveryVerdict,
+            String integrityVerdict,
+            List<com.recoveryguard.engine.CheckEvaluation> checks,
+            List<String> evidenceReferences,
             int observationCount,
             int timelineEntryCount,
             int initialBrokerCount,
@@ -444,6 +528,9 @@ public final class RecoveryCaptureMain {
             List<String> observationGapFindings,
             List<TimelineItem> timeline,
             List<String> limitations) {
+    }
+
+    private record Scope(String type, List<String> topics) {
     }
 
     private record TimelineItem(
