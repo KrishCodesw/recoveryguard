@@ -138,6 +138,7 @@ public final class SQLiteEvidenceStore {
                         )
                         """);
                 migrateTimelineEntryTypes(connection);
+                migrateInvestigationSchemaVersions(connection);
                 statement.execute("""
                         CREATE INDEX IF NOT EXISTS idx_timeline_entries_observation
                         ON timeline_entries(investigation_id, observation_index, sequence)
@@ -238,6 +239,19 @@ public final class SQLiteEvidenceStore {
             throw exception;
         } finally {
             connection.setAutoCommit(originalAutoCommit);
+        }
+    }
+
+    /**
+     * Advances schema-v3 investigation records after the additive v4 reader and
+     * timeline migrations are in place. Older snapshot payloads remain unchanged;
+     * the codec reads their missing quorum fields as UNAVAILABLE.
+     */
+    private static void migrateInvestigationSchemaVersions(Connection connection) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE investigations SET schema_version = ? WHERE schema_version = 3")) {
+            statement.setInt(1, CURRENT_SCHEMA_VERSION);
+            statement.executeUpdate();
         }
     }
 
