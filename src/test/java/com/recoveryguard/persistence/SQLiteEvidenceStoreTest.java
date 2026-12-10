@@ -306,6 +306,26 @@ class SQLiteEvidenceStoreTest {
     }
 
     @Test
+    void persistsUnsupportedQuorumStateWithoutEmptyReplicaLists() {
+        SQLiteEvidenceStore store = newStore();
+        store.initialize();
+        UUID investigationId = store.createInvestigation("cluster-1", firstTime);
+        MetadataQuorumEvidence unsupported = MetadataQuorumEvidence.unsupported(
+                firstTime, "DescribeMetadataQuorum is not supported");
+        ClusterMetadataSnapshot snapshot = new ClusterMetadataSnapshot(
+                "cluster-1", firstTime, Set.of(1), Map.of(), Map.of(),
+                FeatureMetadataEvidence.unavailable(firstTime, "not requested"), unsupported);
+        store.appendObservation(investigationId, 0, snapshot);
+
+        MetadataQuorumEvidence restored = store.loadObservations(investigationId).get(0)
+                .metadataQuorumEvidence();
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.UNSUPPORTED, restored.status());
+        assertNull(restored.voters());
+        assertNull(restored.observers());
+        assertEquals("DescribeMetadataQuorum is not supported", restored.detail());
+    }
+
+    @Test
     void readsLegacySchemaV3SnapshotWithoutQuorumFieldsAsUnavailable() throws Exception {
         SQLiteEvidenceStore store = newStore();
         store.initialize();
