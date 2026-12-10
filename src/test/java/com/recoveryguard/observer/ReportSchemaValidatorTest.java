@@ -16,6 +16,7 @@ class ReportSchemaValidatorTest {
                   "status": "COMPLETED",
                   "startedAt": "2026-12-09T10:00:00Z",
                   "completedAt": "2026-12-09T10:00:10Z",
+                  "timeRange": {"start": "2026-12-09T10:00:00Z", "end": "2026-12-09T10:00:10Z"},
                   "productVersion": "0.1.0-SNAPSHOT",
                   "kafkaVersion": "NOT_EXPOSED_BY_KAFKA_ADMIN_API",
                   "scope": {"type": "CLUSTER_METADATA", "topics": ["orders"]},
