@@ -70,7 +70,7 @@ public final class RecoveryCaptureMain {
         } catch (IllegalArgumentException exception) {
             error.println("Argument error: " + exception.getMessage());
             usage(error);
-            return 2;
+            return ExitCodes.INVALID_INPUT;
         }
 
         Properties properties = new Properties();
@@ -130,7 +130,7 @@ public final class RecoveryCaptureMain {
             if (investigationId == null) {
                 error.println("No Kafka metadata snapshot was collected. Poll evidence retained. capture.id="
                         + captureId);
-                return 1;
+                return ExitCodes.INCONCLUSIVE;
             }
 
             List<ClusterMetadataSnapshot> snapshots = store.loadObservations(investigationId);
