@@ -118,7 +118,17 @@ An unclassified event is attached to the later observation. Both adjacent snapsh
 
 `RecoveryTimelineReconstructor` builds an immutable timeline from an ordered list of snapshots.
 
-The timeline contains one entry for each snapshot, detected broker and partition events, a contiguous sequence number, input observation index, observation timestamp, and ordering confidence.
+The timeline contains one entry for each snapshot, detected broker, partition, and quorum events, a contiguous sequence number, input observation index, observation timestamp, and ordering confidence.
+
+### Timeline entry types
+
+| Type | Meaning |
+|---|---|
+| `SNAPSHOT` | One stored metadata observation |
+| `BROKER_EVENT` | Broker availability change |
+| `PARTITION_EVENT` | Partition leader or ISR change |
+| `QUORUM_EVENT` | KRaft quorum leader or voter-set change |
+| `UNCLASSIFIED_CHANGE` | A metadata change without a classified detector |
 
 ### Ordering rules
 
@@ -208,8 +218,9 @@ and completion times, status, evidence reference, and detail. Sources that were
 not attempted have no request timestamps.
 
 Core source results cover cluster identity, broker metadata, topic listing,
-partition metadata, feature metadata, and quorum metadata. A failed request is FAILED. Sources
-completed before it remain COMPLETE. Later sources are UNAVAILABLE. A missing
+partition metadata, feature metadata, and quorum metadata. An error is FAILED;
+unsupported and unavailable quorum results keep their own statuses. Sources
+completed before a failed request remain COMPLETE. Later sources are UNAVAILABLE. A missing
 topic list is not represented as an empty partition set.
 
 The deterministic observation-gap gate reports missing poll indexes, failed
