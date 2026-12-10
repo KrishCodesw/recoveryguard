@@ -304,7 +304,7 @@ public final class RecoveryCaptureMain {
         }
     }
 
-    private static void validateRecordEvidence(
+    static void validateRecordEvidence(
             RecordIntegrityEvidence evidence, String expectedRunId,
             String expectedClusterId, List<ClusterMetadataSnapshot> snapshots) {
         if (!expectedRunId.equals(evidence.runId())) {
@@ -312,6 +312,10 @@ public final class RecoveryCaptureMain {
         }
         if (!expectedClusterId.equals(evidence.clusterId())) {
             throw new IllegalArgumentException("record evidence clusterId does not match the investigation");
+        }
+        if (evidence.producerAcknowledgements().sourceId()
+                .equals(evidence.postRecoveryReadback().sourceId())) {
+            throw new IllegalArgumentException("producer and readback source IDs must be different");
         }
         java.util.Set<String> metadataTopics = snapshots.stream()
                 .flatMap(snapshot -> snapshot.partitions().keySet().stream())
