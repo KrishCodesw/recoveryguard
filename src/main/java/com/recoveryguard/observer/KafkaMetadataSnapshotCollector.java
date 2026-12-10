@@ -567,6 +567,17 @@ public final class KafkaMetadataSnapshotCollector {
                 || info.voters().size() + info.observers().size() > MAX_BROKERS_PER_SNAPSHOT) {
             throw new IllegalArgumentException("Kafka returned malformed or oversized metadata quorum state");
         }
+        Set<Integer> replicaIds = new LinkedHashSet<>();
+        for (QuorumInfo.ReplicaState replica : info.voters()) {
+            if (replica == null || replica.replicaId() < 0 || !replicaIds.add(replica.replicaId())) {
+                throw new IllegalArgumentException("Kafka returned a null, negative, or duplicate quorum voter");
+            }
+        }
+        for (QuorumInfo.ReplicaState replica : info.observers()) {
+            if (replica == null || replica.replicaId() < 0 || !replicaIds.add(replica.replicaId())) {
+                throw new IllegalArgumentException("Kafka returned a null, negative, or duplicate quorum observer");
+            }
+        }
         QuorumInfo.ReplicaState leader = info.voters().stream()
                 .filter(replica -> replica.replicaId() == info.leaderId())
                 .findFirst().orElse(null);
