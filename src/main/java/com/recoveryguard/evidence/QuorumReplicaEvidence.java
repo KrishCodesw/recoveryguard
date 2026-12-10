@@ -19,6 +19,9 @@ public record QuorumReplicaEvidence(
         if (logEndOffset != null && logEndOffset < 0) {
             throw new IllegalArgumentException("logEndOffset cannot be negative");
         }
+        if (lagBehindLeader != null && logEndOffset == null) {
+            throw new IllegalArgumentException("replica lag requires a known log end offset");
+        }
         if (lastFetchTimestamp != null && lastFetchTimestamp < 0) {
             throw new IllegalArgumentException("lastFetchTimestamp cannot be negative");
         }
