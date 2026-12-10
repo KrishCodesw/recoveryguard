@@ -3,6 +3,8 @@ package com.recoveryguard.observer;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
+import com.recoveryguard.evidence.MetadataQuorumEvidence;
+import com.recoveryguard.evidence.QuorumReplicaEvidence;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartitionInfo;
 import org.apache.kafka.clients.admin.TopicDescription;
@@ -359,6 +361,111 @@ class KafkaMetadataSnapshotCollectorTest {
         }
     }
 
+    @Test
+    void collectsQuorumLeaderVotersObserversHighWatermarkAndReplicaLag() throws Exception {
+        MockAdminClient mock = new MockAdminClient();
+        mock.response = collectedQuorum(observedAt);
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> mock)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        MetadataQuorumEvidence evidence = result.snapshot().metadataQuorumEvidence();
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.COLLECTED, evidence.status());
+        assertEquals(1, evidence.leaderId());
+        assertEquals(4L, evidence.leaderEpoch());
+        assertEquals(95L, evidence.highWatermark());
+        assertEquals(List.of(1, 2), evidence.voters().stream()
+                .map(QuorumReplicaEvidence::replicaId).toList());
+        assertEquals(List.of(3), evidence.observers().stream()
+                .map(QuorumReplicaEvidence::replicaId).toList());
+        assertEquals(0L, evidence.voters().get(0).lagBehindLeader());
+        assertEquals(3L, evidence.voters().get(1).lagBehindLeader());
+        assertEquals(20L, evidence.observers().get(0).lagBehindLeader());
+        assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.COMPLETE);
+    }
+
+    @Test
+    void recordsUnsupportedQuorumApiSeparately() throws Exception {
+        MockAdminClient mock = new MockAdminClient();
+        mock.failure = new org.apache.kafka.common.errors.UnsupportedVersionException(
+                "DescribeQuorum is not supported");
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> mock)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.UNSUPPORTED,
+                result.snapshot().metadataQuorumEvidence().status());
+        assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.UNSUPPORTED);
+        assertTrue(result.snapshot().metadataQuorumEvidence().detail().contains("UnsupportedVersionException"));
+    }
+
+    @Test
+    void recordsUnavailableQuorumSeparately() throws Exception {
+        MockAdminClient mock = new MockAdminClient();
+        mock.failure = new org.apache.kafka.common.errors.NoBrokersAvailableException(
+                "No broker can serve the quorum request");
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> mock)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.UNAVAILABLE,
+                result.snapshot().metadataQuorumEvidence().status());
+        assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.UNAVAILABLE);
+    }
+
+    @Test
+    void recordsQuorumCollectionErrorSeparately() throws Exception {
+        MockAdminClient mock = new MockAdminClient();
+        mock.failure = new AuthorizationException("Describe quorum denied");
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> mock)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.ERROR,
+                result.snapshot().metadataQuorumEvidence().status());
+        assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED);
+    }
+
+    @Test
+    void keepsUnknownLeaderAndOffsetsUnavailableInCollectedQuorum() throws Exception {
+        MockAdminClient mock = new MockAdminClient();
+        mock.response = new MetadataQuorumEvidence(observedAt,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                null, null, null,
+                List.of(new QuorumReplicaEvidence(1, null, null, null, null, null)),
+                List.of(), null);
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> mock)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        var evidence = result.snapshot().metadataQuorumEvidence();
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.COLLECTED, evidence.status());
+        assertNull(evidence.leaderId());
+        assertNull(evidence.highWatermark());
+        assertNull(evidence.voters().get(0).logEndOffset());
+        assertNull(evidence.voters().get(0).lagBehindLeader());
+    }
+
+    private void assertSourceStatus(
+            KafkaMetadataSnapshotCollector.PollCollectionResult result,
+            com.recoveryguard.evidence.ObservationSourceResult.Status expected) {
+        var source = result.attempt().sources().stream()
+                .filter(item -> item.source().equals("quorum-metadata"))
+                .findFirst().orElseThrow();
+        assertEquals(expected, source.status());
+    }
+
+    private static MetadataQuorumEvidence collectedQuorum(Instant observedAt) {
+        return new MetadataQuorumEvidence(observedAt,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                1, 4L, 95L,
+                List.of(
+                        new QuorumReplicaEvidence(2, "dir-2", 97L, 3L, 100L, 90L),
+                        new QuorumReplicaEvidence(1, "dir-1", 100L, 0L, null, 100L)),
+                List.of(new QuorumReplicaEvidence(3, "dir-3", 80L, 20L, 100L, 70L)),
+                null);
+    }
+
     private static Properties clientProperties() {
         Properties properties = new Properties();
         properties.setProperty("bootstrap.servers", "localhost:9092");
@@ -382,7 +489,21 @@ class KafkaMetadataSnapshotCollectorTest {
         @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata(int nodeId) {
             return KafkaFuture.completedFuture(null);
         }
+        @Override public KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant at) {
+            return KafkaFuture.completedFuture(MetadataQuorumEvidence.unsupported(
+                    at, "Mock Admin does not provide metadata quorum evidence"));
+        }
         @Override public void close(java.time.Duration timeout) { }
+    }
+
+    private static final class MockAdminClient extends FakeAdmin {
+        private MetadataQuorumEvidence response;
+        private RuntimeException failure;
+
+        @Override public KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant at) {
+            if (failure != null) throw failure;
+            return KafkaFuture.completedFuture(response);
+        }
     }
 
     @Test
