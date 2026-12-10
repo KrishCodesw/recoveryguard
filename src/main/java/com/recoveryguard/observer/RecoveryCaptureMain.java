@@ -184,11 +184,7 @@ public final class RecoveryCaptureMain {
             if (options.report() == null) {
                 output.println(json);
             } else {
-                Path parent = options.report().toAbsolutePath().normalize().getParent();
-                if (parent != null) {
-                    Files.createDirectories(parent);
-                }
-                Files.writeString(options.report(), json + System.lineSeparator());
+                writeReportFile(options.report(), json);
                 output.println("Evidence report written: " + options.report());
                 output.println("investigation.id=" + investigationId);
                 output.println("status=COMPLETED");
@@ -288,9 +284,7 @@ public final class RecoveryCaptureMain {
             if (options.report() == null) {
                 output.println(json);
             } else {
-                Path parent = options.report().toAbsolutePath().normalize().getParent();
-                if (parent != null) Files.createDirectories(parent);
-                Files.writeString(options.report(), json + System.lineSeparator());
+                writeReportFile(options.report(), json);
                 output.println("Final report written: " + options.report());
             }
             return ExitCodes.from(validation);
@@ -336,6 +330,16 @@ public final class RecoveryCaptureMain {
         }
         if (!metadataTopics.containsAll(evidenceTopics)) {
             throw new IllegalArgumentException("record evidence topic is outside the captured investigation scope");
+        }
+    }
+
+    private static void writeReportFile(Path reportPath, String json) {
+        try {
+            Path parent = reportPath.toAbsolutePath().normalize().getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Files.writeString(reportPath, json + System.lineSeparator());
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not write final report: " + reportPath, exception);
         }
     }
 
