@@ -2,6 +2,8 @@ package com.recoveryguard.persistence;
 
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.FeatureMetadataEvidence;
+import com.recoveryguard.evidence.MetadataQuorumEvidence;
+import com.recoveryguard.evidence.QuorumReplicaEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
@@ -21,6 +23,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,7 +59,15 @@ class SQLiteEvidenceStoreTest {
                                 "transaction.version",
                                 new KafkaFeatureVersionSnapshot((short) 0, (short) 2,
                                         (short) 2, (short) 2)),
-                        77L, null));
+                        77L, null),
+                new MetadataQuorumEvidence(firstTime,
+                        MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                        1, 9L, 120L,
+                        List.of(
+                                new QuorumReplicaEvidence(2, "dir-2", 118L, 2L, 10L, 9L),
+                                new QuorumReplicaEvidence(1, "dir-1", 120L, 0L, null, 10L)),
+                        List.of(new QuorumReplicaEvidence(3, "dir-3", 110L, 10L, 10L, 8L)),
+                        null));
         ClusterMetadataSnapshot second = snapshot(secondTime, Set.of(1, 2),
                 new PartitionMetadataSnapshot(2, Set.of(1, 2), Set.of(1, 2)));
 
@@ -83,6 +99,11 @@ class SQLiteEvidenceStoreTest {
         assertEquals((Long) 77L, restored.featureMetadataEvidence().finalizedFeaturesEpoch());
         assertEquals((short) 1, restored.featureMetadataEvidence().features()
                 .get(FeatureMetadataEvidence.ELR_FEATURE_NAME).finalizedMaxVersionLevel());
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                restored.metadataQuorumEvidence().status());
+        assertEquals(1, restored.metadataQuorumEvidence().leaderId());
+        assertEquals(List.of(1, 2), restored.metadataQuorumEvidence().voters().stream()
+                .map(QuorumReplicaEvidence::replicaId).toList());
         assertEquals(timeline, store.loadTimeline(investigationId));
     }
 
@@ -242,7 +263,84 @@ class SQLiteEvidenceStoreTest {
                      "SELECT sql FROM sqlite_master WHERE type='table' AND name='timeline_entries'")) {
             assertTrue(result.next());
             assertTrue(result.getString(1).contains("UNCLASSIFIED_CHANGE"));
+            assertTrue(result.getString(1).contains("QUORUM_EVENT"));
         }
+    }
+
+    @Test
+    void readsLegacySchemaV3SnapshotWithoutQuorumFieldsAsUnavailable() throws Exception {
+        SQLiteEvidenceStore store = newStore();
+        store.initialize();
+        UUID investigationId = store.createInvestigation("cluster-1", firstTime);
+        ClusterMetadataSnapshot snapshot = snapshot(firstTime, Set.of(1), null);
+        store.appendObservation(investigationId, 0, snapshot);
+
+        ObjectMapper mapper = new ObjectMapper();
+        String currentPayload;
+        try (Connection connection = DriverManager.getConnection(
+                "jdbc:sqlite:" + store.databasePath());
+             var query = connection.prepareStatement(
+                     "SELECT payload_json FROM observations WHERE investigation_id = ?")) {
+            query.setString(1, investigationId.toString());
+            try (var result = query.executeQuery()) {
+                assertTrue(result.next());
+                currentPayload = result.getString(1);
+            }
+        }
+        ObjectNode legacyPayload = (ObjectNode) mapper.readTree(currentPayload);
+        legacyPayload.remove("quorumMetadata");
+        String legacyJson = mapper.writeValueAsString(legacyPayload);
+        String legacyHash = observationHash(investigationId, 0, firstTime, legacyJson);
+
+        try (Connection connection = DriverManager.getConnection(
+                "jdbc:sqlite:" + store.databasePath());
+             var update = connection.prepareStatement("""
+                     UPDATE observations SET payload_json = ?, payload_sha256 = ?
+                     WHERE investigation_id = ? AND observation_index = 0
+                     """);
+             var version = connection.prepareStatement(
+                     "UPDATE investigations SET schema_version = 3 WHERE investigation_id = ?")) {
+            update.setString(1, legacyJson);
+            update.setString(2, legacyHash);
+            update.setString(3, investigationId.toString());
+            assertEquals(1, update.executeUpdate());
+            version.setString(1, investigationId.toString());
+            assertEquals(1, version.executeUpdate());
+        }
+
+        ClusterMetadataSnapshot restored = store.loadObservations(investigationId).get(0);
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.UNAVAILABLE,
+                restored.metadataQuorumEvidence().status());
+        assertTrue(restored.metadataQuorumEvidence().voters().isEmpty());
+        assertTrue(restored.metadataQuorumEvidence().detail().contains("not recorded"));
+    }
+
+    @Test
+    void serializesQuorumEvidenceInDeterministicOrder() {
+        MetadataQuorumEvidence quorum = new MetadataQuorumEvidence(firstTime,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                1, 3L, 50L,
+                List.of(
+                        new QuorumReplicaEvidence(3, "dir-3", 45L, 5L, null, null),
+                        new QuorumReplicaEvidence(1, "dir-1", 50L, 0L, null, null),
+                        new QuorumReplicaEvidence(2, "dir-2", 48L, 2L, null, null)),
+                List.of(), null);
+        ClusterMetadataSnapshot snapshot = new ClusterMetadataSnapshot(
+                "cluster-1", firstTime, Set.of(1, 2, 3), Map.of(), Map.of(),
+                FeatureMetadataEvidence.unavailable(firstTime, "not requested"), quorum);
+        EvidenceJsonCodec codec = new EvidenceJsonCodec();
+
+        assertEquals(codec.encodeSnapshot(snapshot), codec.encodeSnapshot(snapshot));
+        assertTrue(codec.encodeSnapshot(snapshot).indexOf("\"replicaId\":1")
+                < codec.encodeSnapshot(snapshot).indexOf("\"replicaId\":2"));
+    }
+
+    private static String observationHash(UUID investigationId, int index,
+                                           Instant observedAt, String payload) throws NoSuchAlgorithmException {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(
+                (investigationId + "|" + index + "|" + observedAt + "|" + payload)
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return HexFormat.of().formatHex(digest);
     }
 
     private SQLiteEvidenceStore newStore() {
