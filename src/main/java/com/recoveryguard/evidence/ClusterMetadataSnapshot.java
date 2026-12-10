@@ -18,8 +18,21 @@ public record ClusterMetadataSnapshot(
         Set<Integer> brokerIds,
         Map<PartitionRef, PartitionMetadataSnapshot> partitions,
         Map<Integer, String> brokerRacks,
-        FeatureMetadataEvidence featureMetadataEvidence
+        FeatureMetadataEvidence featureMetadataEvidence,
+        MetadataQuorumEvidence metadataQuorumEvidence
 ) {
+    public ClusterMetadataSnapshot(
+            String clusterId,
+            Instant observedAt,
+            Set<Integer> brokerIds,
+            Map<PartitionRef, PartitionMetadataSnapshot> partitions,
+            Map<Integer, String> brokerRacks,
+            FeatureMetadataEvidence featureMetadataEvidence
+    ) {
+        this(clusterId, observedAt, brokerIds, partitions, brokerRacks, featureMetadataEvidence,
+                MetadataQuorumEvidence.unavailable(observedAt,
+                        "Metadata quorum evidence was not recorded in this snapshot"));
+    }
     public ClusterMetadataSnapshot(
             String clusterId,
             Instant observedAt,
@@ -29,7 +42,9 @@ public record ClusterMetadataSnapshot(
     ) {
         this(clusterId, observedAt, brokerIds, partitions, brokerRacks,
                 FeatureMetadataEvidence.unavailable(observedAt,
-                        "Feature metadata was not collected by this snapshot constructor"));
+                        "Feature metadata was not collected by this snapshot constructor"),
+                MetadataQuorumEvidence.unavailable(observedAt,
+                        "Metadata quorum evidence was not collected by this snapshot constructor"));
     }
 
     public ClusterMetadataSnapshot(
@@ -40,7 +55,9 @@ public record ClusterMetadataSnapshot(
     ) {
         this(clusterId, observedAt, brokerIds, partitions, Map.of(),
                 FeatureMetadataEvidence.unavailable(observedAt,
-                        "Feature metadata was not collected by this snapshot constructor"));
+                        "Feature metadata was not collected by this snapshot constructor"),
+                MetadataQuorumEvidence.unavailable(observedAt,
+                        "Metadata quorum evidence was not collected by this snapshot constructor"));
     }
 
     public ClusterMetadataSnapshot {
@@ -61,6 +78,9 @@ public record ClusterMetadataSnapshot(
         }
         if (featureMetadataEvidence == null) {
             throw new IllegalArgumentException("featureMetadataEvidence is required");
+        }
+        if (metadataQuorumEvidence == null) {
+            throw new IllegalArgumentException("metadataQuorumEvidence is required");
         }
 
         brokerIds = Set.copyOf(brokerIds);
