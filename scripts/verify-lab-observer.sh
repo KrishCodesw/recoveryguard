@@ -341,7 +341,7 @@ jq -e '
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence}"
+  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence} --expected-run-id $(jq -r '.runId' '${record_evidence}')"
 
 jq -e '
   .schemaVersion == 5
@@ -390,7 +390,7 @@ for attempt in 1 2 3 4 5; do
   mvn --batch-mode --no-transfer-progress -q \
     -DskipTests exec:java \
     -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-    "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence}"
+    "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence} --expected-run-id $(jq -r '.runId' '${rg06_evidence}')"
 
   jq -e '
     .schemaVersion == 5
@@ -489,7 +489,7 @@ test -s "$rg01_evidence"
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence}"
+  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence} --expected-run-id $(jq -r '.runId' '${rg01_evidence}')"
 
 jq -e '
   .schemaVersion == 5
@@ -896,7 +896,7 @@ jq -e '
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence}"
+  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence} --expected-run-id $(jq -r '.runId' '${record_evidence}')"
 
 jq -e '
   .schemaVersion == 5
@@ -945,7 +945,7 @@ for attempt in 1 2 3 4 5; do
   mvn --batch-mode --no-transfer-progress -q \
     -DskipTests exec:java \
     -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-    "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence}"
+    "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence} --expected-run-id $(jq -r '.runId' '${rg06_evidence}')"
 
   jq -e '
     .schemaVersion == 5
@@ -1044,7 +1044,7 @@ test -s "$rg01_evidence"
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence}"
+  "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence} --expected-run-id $(jq -r '.runId' '${rg01_evidence}')"
 
 jq -e '
   .schemaVersion == 5
