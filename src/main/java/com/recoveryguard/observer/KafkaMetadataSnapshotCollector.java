@@ -14,6 +14,8 @@ import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.UnsupportedVersionException;
 import org.apache.kafka.common.errors.BrokerNotAvailableException;
 import org.apache.kafka.common.errors.LeaderNotAvailableException;
+import org.apache.kafka.common.errors.DisconnectException;
+import org.apache.kafka.common.errors.NetworkException;
 import org.apache.kafka.clients.admin.DescribeFeaturesOptions;
 import org.apache.kafka.clients.admin.FeatureMetadata;
 import org.apache.kafka.clients.admin.QuorumInfo;
@@ -540,7 +542,11 @@ public final class KafkaMetadataSnapshotCollector {
                 evidence = MetadataQuorumEvidence.unsupported(observedAt, detail);
                 sourceStatus = ObservationSourceResult.Status.UNSUPPORTED;
             } else if (cause instanceof BrokerNotAvailableException
-                    || cause instanceof LeaderNotAvailableException) {
+                    || cause instanceof LeaderNotAvailableException
+                    || cause instanceof TimeoutException
+                    || cause instanceof org.apache.kafka.common.errors.TimeoutException
+                    || cause instanceof DisconnectException
+                    || cause instanceof NetworkException) {
                 evidence = MetadataQuorumEvidence.unavailable(observedAt, detail);
                 sourceStatus = ObservationSourceResult.Status.UNAVAILABLE;
             } else {
