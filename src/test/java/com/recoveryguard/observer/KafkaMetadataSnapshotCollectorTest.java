@@ -427,6 +427,22 @@ class KafkaMetadataSnapshotCollectorTest {
     }
 
     @Test
+    void recordsNullQuorumResponseAsErrorNotEmptyOrHealthy() throws Exception {
+        MockAdminClient mock = new MockAdminClient();
+        mock.response = null;
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> mock)
+                .collectWithEvidence(clientProperties(), 500, 0);
+
+        var evidence = result.snapshot().metadataQuorumEvidence();
+        assertEquals(MetadataQuorumEvidence.CollectionStatus.ERROR, evidence.status());
+        assertTrue(evidence.voters().isEmpty());
+        assertTrue(evidence.observers().isEmpty());
+        assertNotNull(evidence.detail());
+        assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED);
+    }
+
+    @Test
     void keepsUnknownLeaderAndOffsetsUnavailableInCollectedQuorum() throws Exception {
         MockAdminClient mock = new MockAdminClient();
         mock.response = new MetadataQuorumEvidence(observedAt,
