@@ -33,6 +33,7 @@ public final class RecoveryChangeDetector {
         List<RecoveryEvent> events = new ArrayList<>();
         detectBrokerChanges(previous, current, events);
         detectPartitionChanges(previous, current, events);
+        detectQuorumChanges(previous, current, events);
         detectUnclassifiedChanges(previous, current, events);
         return List.copyOf(events);
     }
@@ -75,6 +76,35 @@ public final class RecoveryChangeDetector {
                 events.add(event(current, RecoverySignal.ISR_CHANGED,
                         Set.of(partition), symmetricDifference(before.isrIds(), after.isrIds())));
             }
+        }
+    }
+
+    private static void detectQuorumChanges(
+            ClusterMetadataSnapshot previous,
+            ClusterMetadataSnapshot current,
+            List<RecoveryEvent> events) {
+        MetadataQuorumEvidence before = previous.metadataQuorumEvidence();
+        MetadataQuorumEvidence after = current.metadataQuorumEvidence();
+        if (before.status() != MetadataQuorumEvidence.CollectionStatus.COLLECTED
+                || after.status() != MetadataQuorumEvidence.CollectionStatus.COLLECTED) {
+            return;
+        }
+
+        if (before.leaderId() != null && after.leaderId() != null
+                && !before.leaderId().equals(after.leaderId())) {
+            events.add(event(current, RecoverySignal.QUORUM_LEADER_CHANGED,
+                    Set.of(), Set.of(before.leaderId(), after.leaderId())));
+        }
+
+        Set<Integer> beforeVoters = before.voters().stream()
+                .map(QuorumReplicaEvidence::replicaId)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        Set<Integer> afterVoters = after.voters().stream()
+                .map(QuorumReplicaEvidence::replicaId)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        if (!beforeVoters.equals(afterVoters)) {
+            events.add(event(current, RecoverySignal.QUORUM_VOTERS_CHANGED,
+                    Set.of(), symmetricDifference(beforeVoters, afterVoters)));
         }
     }
 
