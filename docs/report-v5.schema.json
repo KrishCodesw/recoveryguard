@@ -1,0 +1,323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://recoveryguard.dev/schemas/report-v5.schema.json",
+  "title": "RecoveryGuard Final Report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "captureId",
+    "investigationId",
+    "clusterId",
+    "status",
+    "startedAt",
+    "completedAt",
+    "productVersion",
+    "kafkaVersion",
+    "scope",
+    "recoveryVerdict",
+    "integrityVerdict",
+    "checks",
+    "evidenceReferences",
+    "limitations",
+    "observationCount",
+    "timelineEntryCount",
+    "initialBrokerCount",
+    "finalBrokerCount",
+    "initialPartitionCount",
+    "finalPartitionCount",
+    "detectedSignalCounts",
+    "evidenceIntegrity",
+    "validation",
+    "observerHealth",
+    "kafkaHealth",
+    "recordsRead",
+    "consumerGroupJoined",
+    "offsetsCommitted",
+    "kafkaStateChanged",
+    "pollAttemptCount",
+    "pollAttemptStatusCounts",
+    "observationGapFindings",
+    "timeline"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 5
+    },
+    "captureId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "investigationId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "clusterId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "COMPLETED"
+      ]
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "productVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kafkaVersion": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "topics"
+      ],
+      "properties": {
+        "type": {
+          "const": "CLUSTER_METADATA"
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "recoveryVerdict": {
+      "enum": [
+        "RECOVERY_VALIDATED",
+        "RECOVERY_FAILURE",
+        "RECOVERY_NOT_OBSERVED",
+        "INCONCLUSIVE",
+        "VALIDATION_ERROR"
+      ]
+    },
+    "integrityVerdict": {
+      "enum": [
+        "NOT_ASSESSED",
+        "DATA_INTEGRITY_VALIDATED",
+        "DATA_INTEGRITY_FAILURE",
+        "INCONCLUSIVE",
+        "VALIDATION_ERROR"
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "checkId",
+          "kind",
+          "required",
+          "outcome",
+          "evidenceRefs",
+          "limitations"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "EVIDENCE_GATE",
+              "RECOVERY_PROOF",
+              "INTEGRITY_PROOF",
+              "ADVISORY"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "outcome": {
+            "enum": [
+              "PASS",
+              "VIOLATION_PROVEN",
+              "INCONCLUSIVE",
+              "ERROR",
+              "NOT_RUN",
+              "NOT_OBSERVED",
+              "WARN"
+            ]
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "limitations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "evidenceReferences": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "observationCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "timelineEntryCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "initialBrokerCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "finalBrokerCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "initialPartitionCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "finalPartitionCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "detectedSignalCounts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "evidenceIntegrity": {
+      "const": "VERIFIED"
+    },
+    "validation": {
+      "type": "object"
+    },
+    "observerHealth": {
+      "enum": [
+        "HEALTHY",
+        "DEGRADED"
+      ]
+    },
+    "kafkaHealth": {
+      "const": "NOT_ASSESSED"
+    },
+    "recordsRead": {
+      "const": false
+    },
+    "consumerGroupJoined": {
+      "const": false
+    },
+    "offsetsCommitted": {
+      "const": false
+    },
+    "kafkaStateChanged": {
+      "const": false
+    },
+    "pollAttemptCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "pollAttemptStatusCounts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "observationGapFindings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "sequence",
+          "observationIndex",
+          "observedAt",
+          "type",
+          "orderingConfidence",
+          "observedBrokerIds",
+          "affectedBrokerIds",
+          "affectedPartitions"
+        ],
+        "properties": {
+          "sequence": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observationIndex": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "type": {
+            "type": "string"
+          },
+          "orderingConfidence": {
+            "type": "string"
+          },
+          "signal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observedBrokerIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "affectedBrokerIds": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "affectedPartitions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}
