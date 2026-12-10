@@ -6,12 +6,12 @@ RecoveryGuard is a read-only system for collecting Kafka metadata around recover
 
 Kafka can restore service after a failure. Service restoration alone does not prove that acknowledged writes were preserved. RecoveryGuard is designed to make the available evidence, validation scope, and remaining uncertainty explicit.
 
-> **Development status (2026-12-06):** Active engineering prototype. Product Maven CI passes 106 tests. The Observer integration passes against the Lab Kafka 4.4.0 cluster. It validates RG-00, RG-01, five RG-06 acknowledgement-uncertainty runs, and five RG-08 observation-gap comparisons. The Product also persists broker rack labels, ELR candidate metadata, and Kafka supported/finalized feature levels in evidence schema version 4. Product is not production ready. RG-02 is under validation on a separate six-broker, three-controller Lab profile. RG-03, RG-04, the RG-05 recovery scenario, RG-07, and RG-09 remain open. Security profiles, public API, and release packaging remain incomplete.
+> **Development status (2026-12-10):** Active engineering prototype. Product `main` is `096d60d`. Maven CI passes 154 tests in [run 48487406846](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406846). P3, P4, and P5 are merged. Their post-merge Maven runs passed: [P3 run 48369296784](https://github.com/KrishCodesw/recoveryguard/actions/runs/48369296784), [P4 run 48406690015](https://github.com/KrishCodesw/recoveryguard/actions/runs/48406690015), and [P5 run 48487406846](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406846). The latest post-merge Observer integration run [48487406795](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406795) was cancelled. It is not a pass. The last retained passing Product integration runs [47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and [47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604) cover five RG-06 evaluations and five RG-08 comparisons. Lab RG-02 acceptance passed three clean repetitions; 96,000/96,000 confirmed writes were preserved. Product-side RG-02 comparison has not run. Product is not production ready. RG-03, RG-04, RG-05, RG-07, and RG-09 remain open or blocked. Security and release controls remain incomplete.
 
 
 ##  Verified experiment milestone
 
-Lab and Product CI provide the following evidence on 2026-12-05:
+Lab and Product CI provide the following verified evidence as of 2026-12-10:
 
 | Scenario | Lab result | Product result |
 |---|---|---|
@@ -19,12 +19,18 @@ Lab and Product CI provide the following evidence on 2026-12-05:
 | RG-01 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; ISR returned to 3 | Follower outage, ISR change, recovery, and independent record-evidence evaluation passed |
 | RG-06 | 5 isolated runs; each preserved one confirmed write and found one unknown outcome; Lab verdict `INCONCLUSIVE` | Product evaluated all 5 bundles and returned data-integrity `INCONCLUSIVE` for each |
 | RG-08 | 5 isolated runs; 75,000 confirmed writes and 75,000 preserved writes; the Lab monitor saw ISR 3→2→3 inside the observation gap | All 5 Product comparisons passed. Product saw no transition in the sparse samples, as expected |
+| RG-02 | 3 clean isolated runs; 96,000/96,000 confirmed writes preserved; active reassignment during second broker failure; target placement and throttle cleanup verified | Product-side comparison not run |
 
-RG-00, RG-01, RG-06, and RG-08 use the three-node combined broker/controller KRaft profile with Apache Kafka 4.4.0. RG-02 uses a separate topology with three dedicated controllers and six broker-only nodes. Its current workflow is still under validation. These results do not prove storage replacement, ELR-aware election, real availability-zone failure, or transaction recovery.
+RG-00, RG-01, RG-06, and RG-08 use the three-node combined broker/controller KRaft profile with Apache Kafka 4.4.0. RG-02 uses a separate topology with three dedicated controllers and six broker-only nodes. Lab acceptance passed for the recorded P2 assertions. Product-side RG-02 comparison has not run. These results do not prove storage replacement, ELR-aware election, real availability-zone failure, or transaction recovery.
 
 Workflow records:
 - [Product Observer integration — 5 RG-06 and 5 RG-08 comparisons](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475)
-- [Product Maven CI — 106 tests](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018489)
+- [Product Maven CI — 154 tests on current main](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406846)
+- [Product P3 Maven CI — 120 tests](https://github.com/KrishCodesw/recoveryguard/actions/runs/48369296784)
+- [Product P4 Maven CI — 138 tests](https://github.com/KrishCodesw/recoveryguard/actions/runs/48406690015)
+- [Product Observer integration — latest main run cancelled, not a pass](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406795)
+- [Lab RG-02 acceptance — three repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47798412601)
+- [Lab RG-02 acceptance — second three-run set](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47628225997)
 - [Lab RG-00 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490)
 - [Lab RG-01 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)
 - [Lab RG-06 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)
