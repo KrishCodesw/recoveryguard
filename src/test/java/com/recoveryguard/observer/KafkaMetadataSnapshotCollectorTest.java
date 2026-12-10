@@ -436,8 +436,8 @@ class KafkaMetadataSnapshotCollectorTest {
 
         var evidence = result.snapshot().metadataQuorumEvidence();
         assertEquals(MetadataQuorumEvidence.CollectionStatus.ERROR, evidence.status());
-        assertTrue(evidence.voters().isEmpty());
-        assertTrue(evidence.observers().isEmpty());
+        assertNull(evidence.voters());
+        assertNull(evidence.observers());
         assertNotNull(evidence.detail());
         assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED);
     }
