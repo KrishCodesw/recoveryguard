@@ -75,8 +75,10 @@ final class EvidenceJsonCodec {
         QuorumMetadataPayload quorumMetadata = new QuorumMetadataPayload(
                 quorumEvidence.observedAt(), quorumEvidence.status().name(),
                 quorumEvidence.leaderId(), quorumEvidence.leaderEpoch(), quorumEvidence.highWatermark(),
-                quorumEvidence.voters().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
-                quorumEvidence.observers().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
+                quorumEvidence.voters() == null ? null
+                        : quorumEvidence.voters().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
+                quorumEvidence.observers() == null ? null
+                        : quorumEvidence.observers().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
                 quorumEvidence.detail());
         return write(new SnapshotPayload(
                 snapshot.clusterId(), snapshot.observedAt(),
@@ -132,9 +134,9 @@ final class EvidenceJsonCodec {
                     payload.observedAt(), "Metadata quorum evidence was not recorded in this snapshot");
         } else {
             QuorumMetadataPayload quorumPayload = payload.quorumMetadata();
-            List<QuorumReplicaEvidence> voters = quorumPayload.voters() == null ? List.of()
+            List<QuorumReplicaEvidence> voters = quorumPayload.voters() == null ? null
                     : quorumPayload.voters().stream().map(EvidenceJsonCodec::quorumReplicaEvidence).toList();
-            List<QuorumReplicaEvidence> observers = quorumPayload.observers() == null ? List.of()
+            List<QuorumReplicaEvidence> observers = quorumPayload.observers() == null ? null
                     : quorumPayload.observers().stream().map(EvidenceJsonCodec::quorumReplicaEvidence).toList();
             MetadataQuorumEvidence.CollectionStatus status =
                     MetadataQuorumEvidence.CollectionStatus.valueOf(quorumPayload.status());
