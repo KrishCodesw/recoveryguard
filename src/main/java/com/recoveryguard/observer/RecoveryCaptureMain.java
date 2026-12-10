@@ -226,6 +226,14 @@ public final class RecoveryCaptureMain {
         } catch (IOException exception) {
             error.println("Invalid evidence input: " + exception.getMessage());
             return ExitCodes.INVALID_INPUT;
+        } catch (com.recoveryguard.persistence.PersistenceException exception) {
+            if (isInvalidStoredEvidence(exception)) {
+                error.println("Invalid stored evidence: " + exception.getMessage());
+                return ExitCodes.INVALID_INPUT;
+            }
+            error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
+                    + ": " + exception.getMessage());
+            return ExitCodes.EXECUTION_ERROR;
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             error.println("Metadata capture failed: "
@@ -263,7 +271,9 @@ public final class RecoveryCaptureMain {
                 validateRecordEvidence(recordEvidence.evidence(), options.expectedRunId(),
                         metadata.clusterId(), snapshots);
             }
-            ObservationGapPolicy policy = new ObservationGapPolicy(null, null);
+            ObservationGapPolicy policy = new ObservationGapPolicy(
+                    options.intervalMs() > 0 ? Duration.ofMillis(options.intervalMs()) : null,
+                    options.maxSampleAgeMs() > 0 ? Duration.ofMillis(options.maxSampleAgeMs()) : null);
             Instant evaluatedAt = Instant.now();
             List<ObservationGapFinding> gaps = ObservationGapAnalyzer.analyze(attempts, policy, evaluatedAt);
             List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluateWithObservationAttempts(
@@ -299,6 +309,18 @@ public final class RecoveryCaptureMain {
                     + ": " + exception.getMessage());
             return ExitCodes.EXECUTION_ERROR;
         }
+    }
+
+    private static boolean isInvalidStoredEvidence(
+            com.recoveryguard.persistence.PersistenceException exception) {
+        String message = exception.getMessage();
+        return message != null && (
+                message.equals("Investigation was not found")
+                || message.startsWith("Evidence integrity check failed in ")
+                || message.equals("Poll attempt evidence integrity check failed")
+                || message.equals("Poll attempt index does not match its payload")
+                || message.equals("Timeline refers to a missing observation")
+                || message.equals("Timeline entry does not match a stored observation"));
     }
 
     static void validateRecordEvidence(
