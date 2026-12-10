@@ -2,7 +2,6 @@ package com.recoveryguard.observer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.networknt.schema.InputFormat;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
@@ -27,7 +26,7 @@ public final class ReportSchemaValidator {
                 throw new IOException("Report schema resource is missing");
             }
             JsonSchema schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
-                    .getSchema(schemaStream, InputFormat.JSON);
+                    .getSchema(schemaStream);
             Set<ValidationMessage> errors = schema.validate(report);
             if (!errors.isEmpty()) {
                 TreeSet<String> messages = new TreeSet<>();
