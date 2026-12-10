@@ -35,8 +35,6 @@ Workflow records:
 - [Lab RG-01 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)
 - [Lab RG-06 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)
 - [Lab RG-08 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251)
-- [Lab RG-02 acceptance — three repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47798412601)
-
 ## Capabilities implemented
 
 - Collect cluster, topic, partition, leader, replica, ISR, topic configuration, and broker rack metadata through Kafka Admin APIs.
