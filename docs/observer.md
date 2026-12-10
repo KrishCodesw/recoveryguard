@@ -133,7 +133,7 @@ Interrupted investigations are not resumed. Start a new investigation to collect
 
 ## 7. Report interpretation
 
-The version 4 report includes investigation identity, cluster identity, capture counts, detected signals, timeline entries, evidence-integrity status, Observer safety flags, `observerHealth`, and `kafkaHealth`. `observerHealth` can be `HEALTHY` or `DEGRADED`. `kafkaHealth` remains `NOT_ASSESSED`; the Observer does not convert collection success into a Kafka health claim.
+The version 5 report includes investigation identity, cluster identity, capture counts, detected signals, timeline entries, evidence-integrity status, Observer safety flags, `observerHealth`, and `kafkaHealth`. `observerHealth` can be `HEALTHY` or `DEGRADED`. `kafkaHealth` remains `NOT_ASSESSED`; the Observer does not convert collection success into a Kafka health claim.
 
 `evidenceIntegrity=VERIFIED` means that stored observation and timeline hashes passed the SQLite integrity checks. It does not prove source authenticity, Kafka record preservation, or application correctness.
 
