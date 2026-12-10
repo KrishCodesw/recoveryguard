@@ -174,7 +174,7 @@ printf '%s\n' "$capture_output"
 test -s "$capture_dir/evidence.db"
 test -s "$capture_dir/report.json"
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .status == "COMPLETED"
   and .observationCount == 3
   and .timelineEntryCount >= 3
@@ -344,7 +344,7 @@ mvn --batch-mode --no-transfer-progress -q \
   "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence}"
 
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .validation.verdict == "RECOVERY_NOT_OBSERVED"
   and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
   and ([.validation.checkEvaluations[] | select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED" and .outcome == "PASS")] | length) == 1
@@ -393,7 +393,7 @@ for attempt in 1 2 3 4 5; do
     "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence}"
 
   jq -e '
-    .schemaVersion == 4
+    .schemaVersion == 5
     and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
     and .validation.verdict == "RECOVERY_NOT_OBSERVED"
@@ -466,7 +466,7 @@ if [[ "$rg01_lab_status" -ne 0 || "$rg01_capture_status" -ne 0 ]]; then
 fi
 
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
   and .validation.verdict == "RECOVERY_VALIDATED"
@@ -492,7 +492,7 @@ mvn --batch-mode --no-transfer-progress -q \
   "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence}"
 
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
   and .validation.verdict == "RECOVERY_NOT_OBSERVED"
@@ -613,7 +613,7 @@ for attempt in 1 2 3 4 5; do
   ' "$rg08_scenario" >/dev/null
 
   jq -e '
-    .schemaVersion == 4
+    .schemaVersion == 5
     and .status == "COMPLETED"
     and .observationCount == 3
     and .evidenceIntegrity == "VERIFIED"
@@ -731,7 +731,7 @@ printf '%s\n' "$capture_output"
 test -s "$capture_dir/evidence.db"
 test -s "$capture_dir/report.json"
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .status == "COMPLETED"
   and .observationCount == 3
   and .timelineEntryCount >= 3
@@ -899,7 +899,7 @@ mvn --batch-mode --no-transfer-progress -q \
   "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/validated.db --report ${capture_dir}/validated-report.json --record-evidence ${record_evidence}"
 
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .validation.verdict == "RECOVERY_NOT_OBSERVED"
   and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
   and ([.validation.checkEvaluations[] | select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED" and .outcome == "PASS")] | length) == 1
@@ -948,7 +948,7 @@ for attempt in 1 2 3 4 5; do
     "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg06-$attempt.db --report ${product_report} --record-evidence ${rg06_evidence}"
 
   jq -e '
-    .schemaVersion == 4
+    .schemaVersion == 5
     and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
     and .validation.verdict == "RECOVERY_NOT_OBSERVED"
@@ -1021,7 +1021,7 @@ if [[ "$rg01_lab_status" -ne 0 || "$rg01_capture_status" -ne 0 ]]; then
 fi
 
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
   and .validation.verdict == "RECOVERY_VALIDATED"
@@ -1047,7 +1047,7 @@ mvn --batch-mode --no-transfer-progress -q \
   "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/rg01-validated.db --report ${capture_dir}/rg01-validated-report.json --record-evidence ${rg01_evidence}"
 
 jq -e '
-  .schemaVersion == 4
+  .schemaVersion == 5
   and .status == "COMPLETED"
   and .evidenceIntegrity == "VERIFIED"
   and .validation.verdict == "RECOVERY_NOT_OBSERVED"
@@ -1168,7 +1168,7 @@ for attempt in 1 2 3 4 5; do
   ' "$rg08_scenario" >/dev/null
 
   jq -e '
-    .schemaVersion == 4
+    .schemaVersion == 5
     and .status == "COMPLETED"
     and .observationCount == 3
     and .evidenceIntegrity == "VERIFIED"
