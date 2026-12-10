@@ -402,7 +402,7 @@ class KafkaMetadataSnapshotCollectorTest {
     @Test
     void recordsUnavailableQuorumSeparately() throws Exception {
         MockAdminClient mock = new MockAdminClient();
-        mock.failure = new org.apache.kafka.common.errors.NoBrokersAvailableException(
+        mock.failure = new org.apache.kafka.common.errors.BrokerNotAvailableException(
                 "No broker can serve the quorum request");
 
         var result = new KafkaMetadataSnapshotCollector(properties -> mock)
