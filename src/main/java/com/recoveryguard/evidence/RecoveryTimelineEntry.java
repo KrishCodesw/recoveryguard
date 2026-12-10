@@ -60,6 +60,20 @@ public record RecoveryTimelineEntry(
                 && event.signal() != RecoverySignal.ISR_CHANGED) {
             throw new IllegalArgumentException("PARTITION_EVENT must contain a partition signal");
         }
+        if (type == TimelineEntryType.QUORUM_EVENT && event == null) {
+            throw new IllegalArgumentException("QUORUM_EVENT requires a quorum event");
+        }
+        if (type == TimelineEntryType.QUORUM_EVENT
+                && event.signal() != RecoverySignal.QUORUM_LEADER_CHANGED
+                && event.signal() != RecoverySignal.QUORUM_VOTERS_CHANGED) {
+            throw new IllegalArgumentException("QUORUM_EVENT must contain a quorum signal");
+        }
+        if (event != null
+                && (event.signal() == RecoverySignal.QUORUM_LEADER_CHANGED
+                        || event.signal() == RecoverySignal.QUORUM_VOTERS_CHANGED)
+                && type != TimelineEntryType.QUORUM_EVENT) {
+            throw new IllegalArgumentException("quorum signals require a quorum timeline entry");
+        }
         if (type == TimelineEntryType.UNCLASSIFIED_CHANGE && event != null
                 && event.signal() != RecoverySignal.UNCLASSIFIED_CHANGE) {
             throw new IllegalArgumentException("UNCLASSIFIED_CHANGE entry must contain an unclassified change");

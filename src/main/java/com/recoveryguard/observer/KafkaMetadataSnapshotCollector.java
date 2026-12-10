@@ -2,6 +2,8 @@ package com.recoveryguard.observer;
 
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.FeatureMetadataEvidence;
+import com.recoveryguard.evidence.MetadataQuorumEvidence;
+import com.recoveryguard.evidence.QuorumReplicaEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
@@ -9,8 +11,14 @@ import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.ObservationSourceResult;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.common.errors.RetriableException;
+import org.apache.kafka.common.errors.UnsupportedVersionException;
+import org.apache.kafka.common.errors.BrokerNotAvailableException;
+import org.apache.kafka.common.errors.LeaderNotAvailableException;
+import org.apache.kafka.common.errors.DisconnectException;
+import org.apache.kafka.common.errors.NetworkException;
 import org.apache.kafka.clients.admin.DescribeFeaturesOptions;
 import org.apache.kafka.clients.admin.FeatureMetadata;
+import org.apache.kafka.clients.admin.QuorumInfo;
 import org.apache.kafka.clients.admin.FinalizedVersionRange;
 import org.apache.kafka.clients.admin.SupportedVersionRange;
 import org.apache.kafka.clients.admin.AdminClientConfig;
@@ -63,6 +71,7 @@ public final class KafkaMetadataSnapshotCollector {
         org.apache.kafka.common.KafkaFuture<Set<String>> topicNames();
         org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(Collection<String> names);
         org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId);
+        org.apache.kafka.common.KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant observedAt);
         void close(Duration timeout);
     }
 
@@ -91,6 +100,11 @@ public final class KafkaMetadataSnapshotCollector {
         @Override public org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId) {
             return delegate.describeFeatures(new DescribeFeaturesOptions().nodeId(nodeId)).featureMetadata();
         }
+        @Override public org.apache.kafka.common.KafkaFuture<MetadataQuorumEvidence> metadataQuorum(
+                Instant observedAt) {
+            return delegate.describeMetadataQuorum().quorumInfo()
+                    .thenApply(info -> mapMetadataQuorum(info, observedAt));
+        }
         @Override public void close(Duration timeout) { delegate.close(timeout); }
     }
 
@@ -117,6 +131,11 @@ public final class KafkaMetadataSnapshotCollector {
                 sources.add(new ObservationSourceResult("feature-metadata",
                         ObservationSourceResult.Status.UNAVAILABLE, null,
                         "Feature metadata was not requested."));
+            }
+            if (sources.stream().noneMatch(source -> source.source().equals("quorum-metadata"))) {
+                sources.add(new ObservationSourceResult("quorum-metadata",
+                        ObservationSourceResult.Status.UNAVAILABLE, null,
+                        "Metadata quorum evidence was not requested."));
             }
             boolean complete = sources.stream().allMatch(
                     source -> source.status() == ObservationSourceResult.Status.COMPLETE);
@@ -191,7 +210,7 @@ public final class KafkaMetadataSnapshotCollector {
                                                     String failureDetail) {
         List<String> expected = List.of(
                 "cluster-identity", "broker-metadata", "topic-list",
-                "partition-metadata", "feature-metadata");
+                "partition-metadata", "feature-metadata", "quorum-metadata");
         Set<String> recorded = sources.stream().map(ObservationSourceResult::source)
                 .collect(java.util.stream.Collectors.toSet());
         for (String source : expected) {
@@ -299,8 +318,10 @@ public final class KafkaMetadataSnapshotCollector {
             Instant observedAt = Instant.now();
             FeatureMetadataEvidence featureEvidence = collectFeatureMetadata(
                     admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
+            MetadataQuorumEvidence quorumEvidence = collectMetadataQuorum(
+                    admin, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             try {
-                return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence);
+                return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence, quorumEvidence);
             } catch (IllegalArgumentException exception) {
                 markSourceFailed(sourceResults, "partition-metadata",
                         "Kafka returned malformed partition metadata: " + exception.getMessage());
@@ -477,12 +498,145 @@ public final class KafkaMetadataSnapshotCollector {
                         "Feature metadata was not supplied to the snapshot mapper"));
     }
 
+    private static MetadataQuorumEvidence collectMetadataQuorum(
+            AdminApi admin, Instant observedAt, int timeoutMs,
+            List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
+            throws InterruptedException {
+        Instant startedAt = Instant.now();
+        try {
+            MetadataQuorumEvidence evidence = await(
+                    "quorum-metadata", "describeMetadataQuorum.quorumInfo",
+                    () -> admin.metadataQuorum(observedAt),
+                    timeoutMs, deadlineNanos, null, attemptIndex);
+            if (!observedAt.equals(evidence.observedAt())) {
+                throw new IllegalArgumentException("Kafka returned quorum evidence with a mismatched observation time");
+            }
+            ObservationSourceResult.Status sourceStatus = switch (evidence.status()) {
+                case COLLECTED -> ObservationSourceResult.Status.COMPLETE;
+                case UNSUPPORTED -> ObservationSourceResult.Status.UNSUPPORTED;
+                case UNAVAILABLE -> ObservationSourceResult.Status.UNAVAILABLE;
+                case ERROR -> ObservationSourceResult.Status.FAILED;
+            };
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("quorum-metadata", sourceStatus,
+                        evidence.status() == MetadataQuorumEvidence.CollectionStatus.COLLECTED
+                                ? "poll-attempt:" + attemptIndex + "/quorum-metadata" : null,
+                        evidence.detail(), startedAt, Instant.now()));
+            }
+            return evidence;
+        } catch (InterruptedException exception) {
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("quorum-metadata",
+                        ObservationSourceResult.Status.FAILED, null,
+                        "DescribeMetadataQuorum was interrupted.", startedAt, Instant.now()));
+            }
+            throw exception;
+        } catch (ExecutionException | TimeoutException | RuntimeException exception) {
+            Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
+                    ? exception.getCause() : exception;
+            String detail = cause.getClass().getSimpleName() + ": "
+                    + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
+            MetadataQuorumEvidence evidence;
+            ObservationSourceResult.Status sourceStatus;
+            if (cause instanceof UnsupportedVersionException) {
+                evidence = MetadataQuorumEvidence.unsupported(observedAt, detail);
+                sourceStatus = ObservationSourceResult.Status.UNSUPPORTED;
+            } else if (cause instanceof BrokerNotAvailableException
+                    || cause instanceof LeaderNotAvailableException
+                    || cause instanceof TimeoutException
+                    || cause instanceof org.apache.kafka.common.errors.TimeoutException
+                    || cause instanceof DisconnectException
+                    || cause instanceof NetworkException) {
+                evidence = MetadataQuorumEvidence.unavailable(observedAt, detail);
+                sourceStatus = ObservationSourceResult.Status.UNAVAILABLE;
+            } else {
+                evidence = MetadataQuorumEvidence.error(observedAt, detail);
+                sourceStatus = ObservationSourceResult.Status.FAILED;
+            }
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("quorum-metadata",
+                        sourceStatus, null, detail, startedAt, Instant.now()));
+            }
+            return evidence;
+        }
+    }
+
+    static MetadataQuorumEvidence mapMetadataQuorum(QuorumInfo info, Instant observedAt) {
+        if (info == null || info.voters() == null || info.observers() == null
+                || info.voters().isEmpty()
+                || info.voters().size() + info.observers().size() > MAX_BROKERS_PER_SNAPSHOT) {
+            throw new IllegalArgumentException("Kafka returned malformed or oversized metadata quorum state");
+        }
+        Set<Integer> replicaIds = new LinkedHashSet<>();
+        for (QuorumInfo.ReplicaState replica : info.voters()) {
+            if (replica == null || replica.replicaId() < 0 || !replicaIds.add(replica.replicaId())) {
+                throw new IllegalArgumentException("Kafka returned a null, negative, or duplicate quorum voter");
+            }
+        }
+        for (QuorumInfo.ReplicaState replica : info.observers()) {
+            if (replica == null || replica.replicaId() < 0 || !replicaIds.add(replica.replicaId())) {
+                throw new IllegalArgumentException("Kafka returned a null, negative, or duplicate quorum observer");
+            }
+        }
+        QuorumInfo.ReplicaState leader = info.voters().stream()
+                .filter(replica -> replica.replicaId() == info.leaderId())
+                .findFirst().orElse(null);
+        if (info.leaderId() >= 0 && leader == null) {
+            throw new IllegalArgumentException("Kafka quorum leader is not present in the voter set");
+        }
+        long leaderLogEndOffset = leader == null ? -1L : leader.logEndOffset();
+        List<QuorumReplicaEvidence> voters = info.voters().stream()
+                .map(replica -> mapQuorumReplica(replica, leaderLogEndOffset))
+                .toList();
+        List<QuorumReplicaEvidence> observers = info.observers().stream()
+                .map(replica -> mapQuorumReplica(replica, leaderLogEndOffset))
+                .toList();
+        return new MetadataQuorumEvidence(
+                observedAt,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                info.leaderId() < 0 ? null : info.leaderId(),
+                info.leaderEpoch() < 0 ? null : info.leaderEpoch(),
+                info.highWatermark() < 0 ? null : info.highWatermark(),
+                voters, observers, null);
+    }
+
+    private static QuorumReplicaEvidence mapQuorumReplica(
+            QuorumInfo.ReplicaState replica, long leaderLogEndOffset) {
+        long logEndOffset = replica.logEndOffset();
+        Long knownLogEndOffset = logEndOffset < 0 ? null : logEndOffset;
+        Long lagBehindLeader = leaderLogEndOffset < 0 || logEndOffset < 0
+                ? null : leaderLogEndOffset - logEndOffset;
+        String directoryId = replica.replicaDirectoryId() == null
+                || org.apache.kafka.common.Uuid.ZERO_UUID.equals(replica.replicaDirectoryId())
+                ? null : replica.replicaDirectoryId().toString();
+        Long lastFetch = replica.lastFetchTimestamp().isPresent()
+                && replica.lastFetchTimestamp().getAsLong() >= 0
+                ? replica.lastFetchTimestamp().getAsLong() : null;
+        Long lastCaughtUp = replica.lastCaughtUpTimestamp().isPresent()
+                && replica.lastCaughtUpTimestamp().getAsLong() >= 0
+                ? replica.lastCaughtUpTimestamp().getAsLong() : null;
+        return new QuorumReplicaEvidence(replica.replicaId(), directoryId,
+                knownLogEndOffset, lagBehindLeader, lastFetch, lastCaughtUp);
+    }
+
     static ClusterMetadataSnapshot toSnapshot(
             String clusterId,
             Instant observedAt,
             Collection<Node> nodes,
             Map<String, TopicDescription> descriptions,
             FeatureMetadataEvidence featureMetadataEvidence) {
+        return toSnapshot(clusterId, observedAt, nodes, descriptions, featureMetadataEvidence,
+                MetadataQuorumEvidence.unavailable(observedAt,
+                        "Metadata quorum evidence was not supplied to the snapshot mapper"));
+    }
+
+    static ClusterMetadataSnapshot toSnapshot(
+            String clusterId,
+            Instant observedAt,
+            Collection<Node> nodes,
+            Map<String, TopicDescription> descriptions,
+            FeatureMetadataEvidence featureMetadataEvidence,
+            MetadataQuorumEvidence metadataQuorumEvidence) {
 
         if (nodes == null || nodes.isEmpty() || descriptions == null) {
             throw new IllegalArgumentException("Kafka metadata collections are required");
@@ -584,6 +738,7 @@ public final class KafkaMetadataSnapshotCollector {
                 });
 
         return new ClusterMetadataSnapshot(
-                clusterId, observedAt, brokerIds, partitions, brokerRacks, featureMetadataEvidence);
+                clusterId, observedAt, brokerIds, partitions, brokerRacks,
+                featureMetadataEvidence, metadataQuorumEvidence);
     }
 }

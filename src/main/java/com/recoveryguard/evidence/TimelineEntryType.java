@@ -5,5 +5,6 @@ public enum TimelineEntryType {
     SNAPSHOT,
     BROKER_EVENT,
     PARTITION_EVENT,
+    QUORUM_EVENT,
     UNCLASSIFIED_CHANGE
 }

@@ -6,6 +6,8 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.FeatureMetadataEvidence;
+import com.recoveryguard.evidence.MetadataQuorumEvidence;
+import com.recoveryguard.evidence.QuorumReplicaEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
@@ -69,10 +71,19 @@ final class EvidenceJsonCodec {
                 featureEvidence.observedAt(), featureEvidence.sourceNodeId(),
                 featureEvidence.status().name(), featurePayloads,
                 featureEvidence.finalizedFeaturesEpoch(), featureEvidence.error());
+        MetadataQuorumEvidence quorumEvidence = snapshot.metadataQuorumEvidence();
+        QuorumMetadataPayload quorumMetadata = new QuorumMetadataPayload(
+                quorumEvidence.observedAt(), quorumEvidence.status().name(),
+                quorumEvidence.leaderId(), quorumEvidence.leaderEpoch(), quorumEvidence.highWatermark(),
+                quorumEvidence.voters() == null ? null
+                        : quorumEvidence.voters().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
+                quorumEvidence.observers() == null ? null
+                        : quorumEvidence.observers().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
+                quorumEvidence.detail());
         return write(new SnapshotPayload(
                 snapshot.clusterId(), snapshot.observedAt(),
                 snapshot.brokerIds().stream().sorted().toList(), partitions,
-                brokerRacks, featureMetadata));
+                brokerRacks, featureMetadata, quorumMetadata));
     }
 
     String encodeTimelineEntry(RecoveryTimelineEntry entry) {
@@ -117,8 +128,25 @@ final class EvidenceJsonCodec {
                     FeatureMetadataEvidence.CollectionStatus.valueOf(featurePayload.status()),
                     features, featurePayload.finalizedFeaturesEpoch(), featurePayload.error());
         }
+        MetadataQuorumEvidence quorumEvidence;
+        if (payload.quorumMetadata() == null) {
+            quorumEvidence = MetadataQuorumEvidence.unavailable(
+                    payload.observedAt(), "Metadata quorum evidence was not recorded in this snapshot");
+        } else {
+            QuorumMetadataPayload quorumPayload = payload.quorumMetadata();
+            List<QuorumReplicaEvidence> voters = quorumPayload.voters() == null ? null
+                    : quorumPayload.voters().stream().map(EvidenceJsonCodec::quorumReplicaEvidence).toList();
+            List<QuorumReplicaEvidence> observers = quorumPayload.observers() == null ? null
+                    : quorumPayload.observers().stream().map(EvidenceJsonCodec::quorumReplicaEvidence).toList();
+            MetadataQuorumEvidence.CollectionStatus status =
+                    MetadataQuorumEvidence.CollectionStatus.valueOf(quorumPayload.status());
+            quorumEvidence = new MetadataQuorumEvidence(
+                    quorumPayload.observedAt(), status, quorumPayload.leaderId(),
+                    quorumPayload.leaderEpoch(), quorumPayload.highWatermark(),
+                    voters, observers, quorumPayload.detail());
+        }
         return new ClusterMetadataSnapshot(payload.clusterId(), payload.observedAt(),
-                Set.copyOf(payload.brokerIds()), partitions, brokerRacks, featureEvidence);
+                Set.copyOf(payload.brokerIds()), partitions, brokerRacks, featureEvidence, quorumEvidence);
     }
 
     RecoveryTimelineEntry decodeTimelineEntry(String json) {
@@ -147,6 +175,18 @@ final class EvidenceJsonCodec {
                 TimelineOrderingConfidence.valueOf(payload.orderingConfidence()), snapshot, null);
     }
 
+    private static QuorumReplicaPayload quorumReplicaPayload(QuorumReplicaEvidence replica) {
+        return new QuorumReplicaPayload(replica.replicaId(), replica.directoryId(),
+                replica.logEndOffset(), replica.lagBehindLeader(),
+                replica.lastFetchTimestamp(), replica.lastCaughtUpTimestamp());
+    }
+
+    private static QuorumReplicaEvidence quorumReplicaEvidence(QuorumReplicaPayload replica) {
+        return new QuorumReplicaEvidence(replica.replicaId(), replica.directoryId(),
+                replica.logEndOffset(), replica.lagBehindLeader(),
+                replica.lastFetchTimestamp(), replica.lastCaughtUpTimestamp());
+    }
+
     private static <T> Set<T> safeSet(List<T> values) {
         return values == null ? Set.of() : Set.copyOf(values);
     }
@@ -173,7 +213,8 @@ final class EvidenceJsonCodec {
             List<Integer> brokerIds,
             List<PartitionPayload> partitions,
             List<BrokerRackPayload> brokerRacks,
-            FeatureMetadataPayload featureMetadata
+            FeatureMetadataPayload featureMetadata,
+            QuorumMetadataPayload quorumMetadata
     ) {}
 
     record PartitionPayload(
@@ -202,6 +243,26 @@ final class EvidenceJsonCodec {
             Short supportedMaxVersion,
             Short finalizedMinVersionLevel,
             Short finalizedMaxVersionLevel
+    ) {}
+
+    record QuorumMetadataPayload(
+            Instant observedAt,
+            String status,
+            Integer leaderId,
+            Long leaderEpoch,
+            Long highWatermark,
+            List<QuorumReplicaPayload> voters,
+            List<QuorumReplicaPayload> observers,
+            String detail
+    ) {}
+
+    record QuorumReplicaPayload(
+            int replicaId,
+            String directoryId,
+            Long logEndOffset,
+            Long lagBehindLeader,
+            Long lastFetchTimestamp,
+            Long lastCaughtUpTimestamp
     ) {}
 
     record EventPayload(

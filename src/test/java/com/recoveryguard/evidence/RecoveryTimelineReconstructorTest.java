@@ -97,6 +97,71 @@ class RecoveryTimelineReconstructorTest {
     }
 
     @Test
+    void reconstructsQuorumLeaderAndVoterChangesWithoutCausalClaims() {
+        var first = quorumSnapshot(t1, 1, List.of(1, 2));
+        var second = quorumSnapshot(t2, 2, List.of(2, 3));
+
+        RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
+
+        assertEquals(4, timeline.entries().size());
+        assertEquals(TimelineEntryType.QUORUM_EVENT, timeline.entries().get(2).type());
+        assertEquals(RecoverySignal.QUORUM_LEADER_CHANGED, timeline.entries().get(2).event().signal());
+        assertEquals(Set.of(1, 2), timeline.entries().get(2).event().affectedBrokerIds());
+        assertEquals(TimelineEntryType.QUORUM_EVENT, timeline.entries().get(3).type());
+        assertEquals(RecoverySignal.QUORUM_VOTERS_CHANGED, timeline.entries().get(3).event().signal());
+        assertEquals(Set.of(1, 3), timeline.entries().get(3).event().affectedBrokerIds());
+        assertEquals(t2, timeline.entries().get(2).observedAt());
+        assertNull(timeline.entries().get(2).occurredAt());
+        assertNull(timeline.entries().get(3).occurredAt());
+        assertEquals(TimelineOrderingConfidence.SAME_OBSERVATION,
+                timeline.entries().get(2).orderingConfidence());
+    }
+
+    @Test
+    void recordsTransitionFromKnownQuorumLeaderToNoKnownLeader() {
+        var first = quorumSnapshot(t1, 1, List.of(1, 2));
+        List<QuorumReplicaEvidence> voters = List.of(
+                new QuorumReplicaEvidence(1, "dir-1", 100L, null, null, null),
+                new QuorumReplicaEvidence(2, "dir-2", 100L, null, null, null));
+        MetadataQuorumEvidence noLeader = new MetadataQuorumEvidence(t2,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                null, 8L, 100L, voters, List.of(), null);
+        var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(t2, "feature metadata not requested"), noLeader);
+
+        RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
+
+        assertEquals(3, timeline.entries().size());
+        assertEquals(RecoverySignal.QUORUM_LEADER_CHANGED, timeline.entries().get(2).event().signal());
+        assertEquals(Set.of(1), timeline.entries().get(2).event().affectedBrokerIds());
+    }
+
+    @Test
+    void doesNotInferQuorumChangesAcrossUnavailableEvidence() {
+        var first = quorumSnapshot(t1, 1, List.of(1, 2));
+        var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(t2, "feature metadata not requested"),
+                MetadataQuorumEvidence.unavailable(t2, "quorum API unavailable"));
+
+        RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
+
+        assertEquals(2, timeline.entries().size());
+        assertTrue(timeline.entries().stream().noneMatch(entry -> entry.event() != null));
+    }
+
+    private ClusterMetadataSnapshot quorumSnapshot(Instant time, int leaderId, List<Integer> voterIds) {
+        List<QuorumReplicaEvidence> voters = voterIds.stream()
+                .map(id -> new QuorumReplicaEvidence(id, "dir-" + id, 100L, 0L, null, null))
+                .toList();
+        MetadataQuorumEvidence quorum = new MetadataQuorumEvidence(time,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                leaderId, 7L, 100L, voters, List.of(), null);
+        return new ClusterMetadataSnapshot("cluster-1", time, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(time, "feature metadata not requested"),
+                quorum);
+    }
+
+    @Test
     void rejectsEmptyInput() {
         assertThrows(IllegalArgumentException.class, () -> reconstructor.reconstruct(List.of()));
     }
