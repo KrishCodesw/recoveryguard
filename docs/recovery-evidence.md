@@ -23,6 +23,36 @@ Each partition entry records:
 
 The snapshot also stores `DescribeFeatures` evidence. This includes supported feature ranges for the selected source broker, finalized feature ranges for the cluster, the source broker ID, the observation time, the finalized feature epoch, and a collection status.
 
+The snapshot also stores KRaft metadata quorum evidence from the read-only
+`Admin.describeMetadataQuorum()` API. It records the observed leader ID and
+leader epoch, current voters, current observers, high watermark, each replica's
+known log end offset, and its lag behind the leader. Replica lag is calculated
+as the leader's known log end offset minus that replica's known log end offset.
+The evidence retains last-fetch and last-caught-up timestamps when Kafka
+provides them.
+
+The quorum collection status is one of:
+
+| Status | Meaning |
+|---|---|
+| `COLLECTED` | Kafka returned a valid quorum response. Individual values can still be unknown. |
+| `UNSUPPORTED` | Kafka or the connected broker does not support the API. |
+| `UNAVAILABLE` | No broker or quorum response was available. |
+| `ERROR` | The request failed or Kafka returned malformed quorum data. |
+
+An unknown Kafka sentinel such as leader ID or log end offset `-1` is stored as
+unavailable data, not as zero. An unknown leader or high watermark remains
+unknown. A non-collected result has no voter or observer list. It is not an
+empty healthy quorum. The Observer records this source status in poll evidence.
+The API call only reads metadata; it does not change quorum membership or
+trigger an election.
+
+The current SQLite evidence schema is v4. The quorum fields extend the v4
+snapshot payload. Older v3 snapshots that do not contain the quorum field are
+read with quorum status `UNAVAILABLE`; the reader does not infer an empty
+quorum or a healthy quorum from a missing field. Existing v3 database
+compatibility remains covered by the schema migration and read tests.
+
 The `FeatureMetadataEvidence` status is `COLLECTED`, `UNAVAILABLE`, or `ERROR`. A missing ELR entry is `NOT_REPORTED`; it is not proof that ELR is disabled. A supported ELR version without a finalized ELR level is `SUPPORTED_NOT_FINALIZED`. A positive finalized level is recorded as `ENABLED`.
 
 The snapshot model is immutable. The ISR set, ELR candidate sets, and last-known ELR candidate sets must be subsets of the assigned replica set. A leader, when present, must be one of the assigned replicas. Broker rack labels are recorded only for brokers whose metadata includes a non-empty rack value.
@@ -39,9 +69,11 @@ A snapshot uses multiple Admin API requests. It is not an atomic view of all bro
 | `BROKER_AVAILABLE` | Broker ID exists in the current broker set but not in the previous set |
 | `LEADER_CHANGED` | A partition exists in both snapshots and its leader ID changed |
 | `ISR_CHANGED` | A partition exists in both snapshots and its ISR set changed |
+| `QUORUM_LEADER_CHANGED` | Both adjacent quorum observations are collected, both leader IDs are known, and the leader ID changes |
+| `QUORUM_VOTERS_CHANGED` | Both adjacent quorum observations are collected and the voter ID set changes |
 | `UNCLASSIFIED_CHANGE` | A snapshot field changes and no classified detector covers that field |
 
-Each event uses the current snapshot timestamp. Broker events include the broker ID and partitions assigned to that broker in either snapshot. Leader events include previous and current leader IDs. ISR events include broker IDs added to or removed from the ISR.
+Each event uses the current snapshot timestamp. Broker events include the broker ID and partitions assigned to that broker in either snapshot. Leader events include previous and current leader IDs. ISR events include broker IDs added to or removed from the ISR. Quorum leader events include the previous and current leader IDs. Quorum voter events include the symmetric difference between the previous and current voter ID sets. Quorum comparisons are skipped if either adjacent quorum result is not `COLLECTED`, or if either leader ID is unknown. These events describe observed metadata differences only; they do not state why a leader or voter changed.
 
 ### Snapshot field detector coverage
 
@@ -65,6 +97,10 @@ The detector audit covers every field in the current immutable snapshot model.
 | feature evidence `finalizedFeaturesEpoch` | No classified epoch-change detector | `UNCLASSIFIED_CHANGE` |
 | feature evidence `error` | No classified feature-error detector | `UNCLASSIFIED_CHANGE` |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
+| quorum evidence status or detail | No change event | Collection state is retained as source evidence |
+| quorum leader ID | Quorum leader detector | `QUORUM_LEADER_CHANGED` when both IDs are known |
+| quorum voter IDs | Quorum voter detector | `QUORUM_VOTERS_CHANGED` |
+| quorum observers, offsets, lag, and high watermark | No classified change detector | Values remain in adjacent snapshots; no causal event is inferred |
 
 An unclassified event is attached to the later observation. Both adjacent snapshots remain as separate timeline snapshot entries. The event does not claim an intermediate state or a cause. The required `UNCLASSIFIED_METADATA_CHANGE` evidence gate returns `INCONCLUSIVE` when such an event exists.
 
@@ -90,7 +126,7 @@ The timeline contains one entry for each snapshot, detected broker and partition
 2. Input timestamps must be non-decreasing.
 3. Input observation order is retained.
 4. A snapshot entry precedes events detected from that snapshot.
-5. Events from one observation use stable ordering: broker unavailable, broker available, leader changed, then ISR changed. Entity IDs provide tie-breaking.
+5. Events from one observation use stable ordering: broker unavailable, broker available, partition leader changed, ISR changed, quorum leader changed, quorum voter set changed, then unclassified change. Entity IDs provide tie-breaking.
 6. Events from one observation use `SAME_OBSERVATION`. This is not proof of causality.
 7. Observations with equal timestamps use `UNKNOWN_ORDER`. Input order is retained only for deterministic output.
 8. `observedAt` is copied from the snapshot. `occurredAt` remains absent unless a trusted source supplies a transition time.
@@ -158,7 +194,7 @@ An RG-00 result applies only to its recorded topology, configuration, workload, 
 
 ## 8. Tests
 
-Product tests cover snapshot validation, broker changes, leader changes, ISR changes, unchanged metadata, partition creation and deletion boundaries, cluster identity, timestamp order, timeline ordering, SQLite persistence, lifecycle transitions, and evidence hash verification.
+Product tests cover snapshot validation, broker changes, leader changes, ISR changes, KRaft quorum collection states, quorum leader and voter changes, unchanged metadata, partition creation and deletion boundaries, cluster identity, timestamp order, deterministic timeline ordering, SQLite persistence, v3-to-v4 read compatibility, lifecycle transitions, and evidence hash verification.
 
 
 ## Poll-attempt and source evidence
@@ -172,7 +208,7 @@ and completion times, status, evidence reference, and detail. Sources that were
 not attempted have no request timestamps.
 
 Core source results cover cluster identity, broker metadata, topic listing,
-partition metadata, and feature metadata. A failed request is FAILED. Sources
+partition metadata, and feature metadata, and quorum metadata. A failed request is FAILED. Sources
 completed before it remain COMPLETE. Later sources are UNAVAILABLE. A missing
 topic list is not represented as an empty partition set.
 
@@ -182,7 +218,8 @@ Elapsed idle-delay checks require configured cadence. Stale-sample checks
 require a configured maximum sample age. A gap makes dependent recovery proof
 INCONCLUSIVE. A proven invariant violation retains precedence.
 
-SQLite schema v4 adds the poll ledger and migrates the timeline entry
-constraint for `UNCLASSIFIED_CHANGE`. Existing schema-v3 evidence remains
-readable. Poll payload hashes protect stored evidence integrity, not source
-authenticity.
+SQLite schema v4 adds the poll ledger and supports the additive
+`UNCLASSIFIED_CHANGE` and `QUORUM_EVENT` timeline types. Existing schema-v3
+evidence remains readable. Snapshot payloads without quorum fields decode the
+quorum source as `UNAVAILABLE`. Poll payload hashes protect stored evidence
+integrity, not source authenticity.
