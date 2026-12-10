@@ -55,7 +55,7 @@ public final class RecoveryCaptureMain {
 
     public static void main(String[] args) {
         int exitCode = run(args, System.out, System.err);
-        if (exitCode != 0) {
+        if (exitCode != 0 && !Boolean.getBoolean("recoveryguard.suppressSystemExit")) {
             System.exit(exitCode);
         }
     }
