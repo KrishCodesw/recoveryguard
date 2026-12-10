@@ -405,7 +405,8 @@ public final class RecoveryCaptureMain {
                 ))
                 .toList();
 
-        List<String> topics = first.partitions().keySet().stream()
+        List<String> topics = snapshots.stream()
+                .flatMap(snapshot -> snapshot.partitions().keySet().stream())
                 .map(com.recoveryguard.evidence.PartitionRef::topic).distinct().sorted().toList();
         List<String> evidenceReferences = validation.checkEvaluations().stream()
                 .flatMap(check -> check.evidenceRefs().stream()).distinct().sorted().toList();
@@ -454,11 +455,12 @@ public final class RecoveryCaptureMain {
                         + " at=" + finding.observedAt()
                         + " detail=" + finding.detail()).toList(),
                 timelineItems,
-                List.of(
+                java.util.stream.Stream.concat(validation.limitations().stream(), java.util.stream.Stream.of(
                         "Snapshots are separate Admin API observations, not an atomic cluster view.",
                         "Metadata does not prove record integrity or acknowledged-write durability.",
-                        "Timeline order does not prove causality."
-                )
+                        "Timeline order does not prove causality.",
+                        "Kafka broker version is not exposed by the Admin API evidence used by this report."
+                )).distinct().sorted().toList()
         );
     }
 
