@@ -226,14 +226,6 @@ public final class RecoveryCaptureMain {
         } catch (IOException exception) {
             error.println("Invalid evidence input: " + exception.getMessage());
             return ExitCodes.INVALID_INPUT;
-        } catch (com.recoveryguard.persistence.PersistenceException exception) {
-            if (isInvalidStoredEvidence(exception)) {
-                error.println("Invalid stored evidence: " + exception.getMessage());
-                return ExitCodes.INVALID_INPUT;
-            }
-            error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
-                    + ": " + exception.getMessage());
-            return ExitCodes.EXECUTION_ERROR;
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             error.println("Metadata capture failed: "
@@ -304,6 +296,14 @@ public final class RecoveryCaptureMain {
         } catch (IOException exception) {
             error.println("Invalid evidence input: " + exception.getMessage());
             return ExitCodes.INVALID_INPUT;
+        } catch (com.recoveryguard.persistence.PersistenceException exception) {
+            if (isInvalidStoredEvidence(exception)) {
+                error.println("Invalid stored evidence: " + exception.getMessage());
+                return ExitCodes.INVALID_INPUT;
+            }
+            error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
+                    + ": " + exception.getMessage());
+            return ExitCodes.EXECUTION_ERROR;
         } catch (Exception exception) {
             error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
                     + ": " + exception.getMessage());
