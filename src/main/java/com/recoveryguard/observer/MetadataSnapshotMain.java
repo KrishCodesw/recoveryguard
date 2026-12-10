@@ -151,8 +151,8 @@ public final class MetadataSnapshotMain {
                 .map(QuorumReplicaEvidence::lagBehindLeader)
                 .filter(java.util.Objects::nonNull)
                 .mapToLong(Long::longValue)
-                .max().orElse(-1L);
-        output.println("quorum.replica.max.lag=" + (maxLag < 0 ? "unknown" : maxLag));
+                .max().orElse(Long.MIN_VALUE);
+        output.println("quorum.replica.max.lag=" + (maxLag == Long.MIN_VALUE ? "unknown" : maxLag));
         evidence.voters().forEach(replica -> printReplica("voter", replica, output));
         evidence.observers().forEach(replica -> printReplica("observer", replica, output));
     }
