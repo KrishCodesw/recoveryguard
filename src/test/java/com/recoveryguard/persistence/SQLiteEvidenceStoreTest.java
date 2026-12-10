@@ -332,18 +332,28 @@ class SQLiteEvidenceStoreTest {
 
         try (Connection connection = DriverManager.getConnection(
                 "jdbc:sqlite:" + store.databasePath());
+             Statement trigger = connection.createStatement();
              var update = connection.prepareStatement("""
                      UPDATE observations SET payload_json = ?, payload_sha256 = ?
                      WHERE investigation_id = ? AND observation_index = 0
                      """);
              var version = connection.prepareStatement(
                      "UPDATE investigations SET schema_version = 3 WHERE investigation_id = ?")) {
+            // Build a legacy database fixture. Restore the append-only trigger
+            // before the store reads the simulated v3 payload.
+            trigger.execute("DROP TRIGGER observations_no_update");
             update.setString(1, legacyJson);
             update.setString(2, legacyHash);
             update.setString(3, investigationId.toString());
             assertEquals(1, update.executeUpdate());
             version.setString(1, investigationId.toString());
             assertEquals(1, version.executeUpdate());
+            trigger.execute("""
+                    CREATE TRIGGER observations_no_update
+                    BEFORE UPDATE ON observations BEGIN
+                        SELECT RAISE(ABORT, 'evidence observations are append-only');
+                    END
+                    """);
         }
 
         store.initialize();
