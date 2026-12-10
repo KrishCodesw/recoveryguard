@@ -44,7 +44,7 @@ class RecoveryCaptureMainTest {
                 new PrintStream(output),
                 new PrintStream(error));
 
-        assertEquals(2, exitCode);
+        assertEquals(30, exitCode);
         assertTrue(error.toString().contains("--bootstrap-server is required"));
     }
 
@@ -62,7 +62,7 @@ class RecoveryCaptureMainTest {
                 new PrintStream(output),
                 new PrintStream(error));
 
-        assertEquals(2, exitCode);
+        assertEquals(30, exitCode);
         assertTrue(error.toString().contains("--deadline-ms must be between --timeout-ms and 3600000"));
     }
 
@@ -99,7 +99,7 @@ class RecoveryCaptureMainTest {
                 new PrintStream(output),
                 new PrintStream(error));
 
-        assertEquals(2, exitCode);
+        assertEquals(30, exitCode);
         assertTrue(error.toString().contains("--observations must be between 2 and 200"));
     }
 }
