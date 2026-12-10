@@ -115,6 +115,8 @@ See [Observer Operations](docs/observer.md) for command options, authentication 
 
 - [Product architecture](docs/architecture.md)
 - [Observer operations and safety](docs/observer.md)
+- [CLI configuration and exit codes](docs/cli.md)
+- [Versioned report schema v5](docs/report-v5.schema.json)
 - [Recovery evidence and persistence](docs/recovery-evidence.md)
 - [Validation contract and candidate check catalogue](docs/validation-contract.md)
 - [Verdict Engine decision table](docs/engine-decision-table.md)
