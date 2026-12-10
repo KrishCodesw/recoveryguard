@@ -209,7 +209,7 @@ public final class SQLiteEvidenceStore {
                         sequence INTEGER NOT NULL CHECK (sequence > 0),
                         observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
                         entry_type TEXT NOT NULL CHECK (
-                            entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'UNCLASSIFIED_CHANGE')
+                            entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'QUORUM_EVENT', 'UNCLASSIFIED_CHANGE')
                         ),
                         observed_at TEXT NOT NULL,
                         occurred_at TEXT,
