@@ -46,6 +46,14 @@ public record MetadataQuorumEvidence(
             if (leaderId != null && voters.stream().noneMatch(voter -> voter.replicaId() == leaderId)) {
                 throw new IllegalArgumentException("quorum leader must be present in the voter set");
             }
+            QuorumReplicaEvidence leader = leaderId == null ? null : voters.stream()
+                    .filter(voter -> voter.replicaId() == leaderId)
+                    .findFirst().orElseThrow();
+            boolean leaderOffsetUnknown = leader == null || leader.logEndOffset() == null;
+            if (leaderOffsetUnknown && java.util.stream.Stream.concat(voters.stream(), observers.stream())
+                    .anyMatch(replica -> replica.lagBehindLeader() != null)) {
+                throw new IllegalArgumentException("replica lag requires a known leader log end offset");
+            }
             if (leaderId != null && leaderId < 0 || leaderEpoch != null && leaderEpoch < 0
                     || highWatermark != null && highWatermark < 0) {
                 throw new IllegalArgumentException("known quorum values must be non-negative");
