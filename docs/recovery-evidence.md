@@ -208,7 +208,7 @@ and completion times, status, evidence reference, and detail. Sources that were
 not attempted have no request timestamps.
 
 Core source results cover cluster identity, broker metadata, topic listing,
-partition metadata, and feature metadata, and quorum metadata. A failed request is FAILED. Sources
+partition metadata, feature metadata, and quorum metadata. A failed request is FAILED. Sources
 completed before it remain COMPLETE. Later sources are UNAVAILABLE. A missing
 topic list is not represented as an empty partition set.
 
