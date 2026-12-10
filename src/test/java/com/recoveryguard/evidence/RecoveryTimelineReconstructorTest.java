@@ -118,6 +118,25 @@ class RecoveryTimelineReconstructorTest {
     }
 
     @Test
+    void recordsTransitionFromKnownQuorumLeaderToNoKnownLeader() {
+        var first = quorumSnapshot(t1, 1, List.of(1, 2));
+        List<QuorumReplicaEvidence> voters = List.of(
+                new QuorumReplicaEvidence(1, "dir-1", 100L, null, null, null),
+                new QuorumReplicaEvidence(2, "dir-2", 100L, null, null, null));
+        MetadataQuorumEvidence noLeader = new MetadataQuorumEvidence(t2,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                null, 8L, 100L, voters, List.of(), null);
+        var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(t2, "not requested"), noLeader);
+
+        RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
+
+        assertEquals(3, timeline.entries().size());
+        assertEquals(RecoverySignal.QUORUM_LEADER_CHANGED, timeline.entries().get(2).event().signal());
+        assertEquals(Set.of(1), timeline.entries().get(2).event().affectedBrokerIds());
+    }
+
+    @Test
     void doesNotInferQuorumChangesAcrossUnavailableEvidence() {
         var first = quorumSnapshot(t1, 1, List.of(1, 2));
         var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3), Map.of(),
