@@ -60,6 +60,13 @@ class ReportSchemaValidatorTest {
     }
 
     @Test
+    void rejectsNumericTimestamps() {
+        assertThrows(Exception.class, () -> ReportSchemaValidator.validate(
+                validReport().replace("\"startedAt\": \"2026-12-09T10:00:00Z\"",
+                        "\"startedAt\": 1796810400")));
+    }
+
+    @Test
     void rejectsUnsupportedReportVersions() {
         assertThrows(Exception.class, () -> ReportSchemaValidator.validate(
                 validReport().replace("\"schemaVersion\": 5", "\"schemaVersion\": 99")));
