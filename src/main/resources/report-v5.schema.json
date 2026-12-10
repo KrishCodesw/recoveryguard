@@ -12,6 +12,7 @@
     "status",
     "startedAt",
     "completedAt",
+    "timeRange",
     "productVersion",
     "kafkaVersion",
     "scope",
@@ -316,6 +317,24 @@
               "type": "string"
             }
           }
+        }
+      }
+    },
+    "timeRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "end": {
+          "type": "string",
+          "format": "date-time"
         }
       }
     }
