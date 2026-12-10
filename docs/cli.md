@@ -6,29 +6,29 @@
 
 Run a bounded, read-only Kafka metadata capture. The command evaluates the collected evidence through RecoveryEvidenceEvaluator and the pure VerdictEngine.
 
-\`\`\`bash
+```bash
 mvn --batch-mode --no-transfer-progress exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
   '-Dexec.args=--bootstrap-server localhost:29092 --observations 20 --interval-ms 1000 --database ./data/recoveryguard.db --report ./reports/investigation.json'
-\`\`\`
+```
 
 Add an independent record-integrity bundle when one is available. Supply its expected Lab run ID. RecoveryGuard rejects a run ID, cluster ID, or topic scope mismatch.
 
-\`\`\`bash
+```bash
 mvn --batch-mode --no-transfer-progress exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
   '-Dexec.args=--bootstrap-server localhost:29092 --database ./data/recoveryguard.db --report ./reports/final.json --record-evidence ./evidence/record-integrity.json --expected-run-id <lab-run-id>'
-\`\`\`
+```
 
 ### Evaluate stored evidence
 
 Use the SQLite evidence database, investigation ID, and capture ID. The command verifies stored hashes, loads the snapshots and timeline, loads the poll-attempt ledger, evaluates the optional record bundle, and creates the same final report.
 
-\`\`\`bash
+```bash
 mvn --batch-mode --no-transfer-progress exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
   '-Dexec.args=--database ./data/recoveryguard.db --evaluate-investigation <investigation-uuid> --capture-id <capture-uuid> --report ./reports/final.json'
-\`\`\`
+```
 
 Add --record-evidence <file> --expected-run-id <lab-run-id> to include independent record-integrity evidence.
 
