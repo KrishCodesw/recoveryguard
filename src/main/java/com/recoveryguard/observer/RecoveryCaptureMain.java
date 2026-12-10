@@ -82,7 +82,7 @@ public final class RecoveryCaptureMain {
                 properties.load(input);
             } catch (IOException exception) {
                 error.println("Could not read Kafka client config: " + options.clientConfig());
-                return 2;
+                return ExitCodes.INVALID_INPUT;
             }
         }
         properties.setProperty("bootstrap.servers", options.bootstrapServers());
