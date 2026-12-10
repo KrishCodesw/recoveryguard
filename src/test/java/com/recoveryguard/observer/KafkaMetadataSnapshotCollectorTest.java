@@ -395,6 +395,8 @@ class KafkaMetadataSnapshotCollectorTest {
 
         assertEquals(MetadataQuorumEvidence.CollectionStatus.UNSUPPORTED,
                 result.snapshot().metadataQuorumEvidence().status());
+        assertNull(result.snapshot().metadataQuorumEvidence().voters());
+        assertNull(result.snapshot().metadataQuorumEvidence().observers());
         assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.UNSUPPORTED);
         assertTrue(result.snapshot().metadataQuorumEvidence().detail().contains("UnsupportedVersionException"));
     }
@@ -410,6 +412,8 @@ class KafkaMetadataSnapshotCollectorTest {
 
         assertEquals(MetadataQuorumEvidence.CollectionStatus.UNAVAILABLE,
                 result.snapshot().metadataQuorumEvidence().status());
+        assertNull(result.snapshot().metadataQuorumEvidence().voters());
+        assertNull(result.snapshot().metadataQuorumEvidence().observers());
         assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.UNAVAILABLE);
     }
 
@@ -423,6 +427,8 @@ class KafkaMetadataSnapshotCollectorTest {
 
         assertEquals(MetadataQuorumEvidence.CollectionStatus.ERROR,
                 result.snapshot().metadataQuorumEvidence().status());
+        assertNull(result.snapshot().metadataQuorumEvidence().voters());
+        assertNull(result.snapshot().metadataQuorumEvidence().observers());
         assertSourceStatus(result, com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED);
     }
 
