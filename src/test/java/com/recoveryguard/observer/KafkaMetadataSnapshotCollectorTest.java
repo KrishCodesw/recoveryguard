@@ -529,6 +529,18 @@ class KafkaMetadataSnapshotCollectorTest {
                 List.of(rawReplica(1, Uuid.ZERO_UUID, 1L, -1L, -1L)), List.of());
         assertThrows(IllegalArgumentException.class,
                 () -> KafkaMetadataSnapshotCollector.mapMetadataQuorum(missingLeader, observedAt));
+
+        QuorumInfo duplicateVoter = rawQuorum(1, 1L, 1L,
+                List.of(rawReplica(1, Uuid.ZERO_UUID, 1L, -1L, -1L),
+                        rawReplica(1, Uuid.ZERO_UUID, 1L, -1L, -1L)), List.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> KafkaMetadataSnapshotCollector.mapMetadataQuorum(duplicateVoter, observedAt));
+
+        QuorumInfo overlappingObserver = rawQuorum(1, 1L, 1L,
+                List.of(rawReplica(1, Uuid.ZERO_UUID, 1L, -1L, -1L)),
+                List.of(rawReplica(1, Uuid.ZERO_UUID, 1L, -1L, -1L)));
+        assertThrows(IllegalArgumentException.class,
+                () -> KafkaMetadataSnapshotCollector.mapMetadataQuorum(overlappingObserver, observedAt));
     }
 
     private static QuorumInfo rawQuorum(
