@@ -82,8 +82,8 @@ jobs:
           grep -Eq '^quorum.high.watermark=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
           grep -Eq '^quorum.replica.max.lag=[0-9]+$' "$QUORUM_EVIDENCE_FILE"
           for node in 1 2 3; do
-            grep -Eq "^quorum.voter.\${node}.log.end.offset=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
-            grep -Eq "^quorum.voter.\${node}.lag=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
+            grep -Eq "^quorum.voter.${node}.log.end.offset=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
+            grep -Eq "^quorum.voter.${node}.lag=[0-9]+$" "$QUORUM_EVIDENCE_FILE"
           done
 
       - name: Show Lab logs on failure
