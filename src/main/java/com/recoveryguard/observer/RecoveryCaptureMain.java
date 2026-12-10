@@ -246,6 +246,10 @@ public final class RecoveryCaptureMain {
             if (metadata.status() != InvestigationStatus.COMPLETED) {
                 throw new IllegalArgumentException("only completed investigations can be evaluated");
             }
+            if (metadata.schemaVersion() != SQLiteEvidenceStore.CURRENT_SCHEMA_VERSION) {
+                throw new IllegalArgumentException("unsupported Product evidence schema version: "
+                        + metadata.schemaVersion());
+            }
             List<ClusterMetadataSnapshot> snapshots = store.loadObservations(metadata.investigationId());
             if (snapshots.size() < 2) {
                 throw new IllegalArgumentException("evidence bundle must contain at least two observations");
@@ -409,6 +413,7 @@ public final class RecoveryCaptureMain {
                 metadata.status().name(),
                 metadata.startedAt(),
                 metadata.completedAt(),
+                new TimeRange(metadata.startedAt(), metadata.completedAt()),
                 metadata.productVersion(),
                 "NOT_EXPOSED_BY_KAFKA_ADMIN_API",
                 new Scope("CLUSTER_METADATA", topics),
@@ -589,6 +594,7 @@ public final class RecoveryCaptureMain {
             String status,
             Instant startedAt,
             Instant completedAt,
+            TimeRange timeRange,
             String productVersion,
             String kafkaVersion,
             Scope scope,
@@ -619,6 +625,9 @@ public final class RecoveryCaptureMain {
     }
 
     private record Scope(String type, List<String> topics) {
+    }
+
+    private record TimeRange(Instant start, Instant end) {
     }
 
     private record TimelineItem(
