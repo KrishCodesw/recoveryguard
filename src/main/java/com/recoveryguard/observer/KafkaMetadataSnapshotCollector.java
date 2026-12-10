@@ -539,7 +539,7 @@ public final class KafkaMetadataSnapshotCollector {
             if (cause instanceof UnsupportedVersionException) {
                 evidence = MetadataQuorumEvidence.unsupported(observedAt, detail);
                 sourceStatus = ObservationSourceResult.Status.UNSUPPORTED;
-            } else if (cause instanceof NoBrokersAvailableException
+            } else if (cause instanceof BrokerNotAvailableException
                     || cause instanceof LeaderNotAvailableException) {
                 evidence = MetadataQuorumEvidence.unavailable(observedAt, detail);
                 sourceStatus = ObservationSourceResult.Status.UNAVAILABLE;
