@@ -3,6 +3,8 @@ package com.recoveryguard.observer;
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
+import com.recoveryguard.evidence.MetadataQuorumEvidence;
+import com.recoveryguard.evidence.QuorumReplicaEvidence;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -103,6 +105,7 @@ public final class MetadataSnapshotMain {
         output.println("feature.metadata.finalized.epoch="
                 + (featureMetadata.finalizedFeaturesEpoch() == null
                         ? "unknown" : featureMetadata.finalizedFeaturesEpoch()));
+        printQuorumMetadata(snapshot.metadataQuorumEvidence(), output);
         output.println("partition.count=" + snapshot.partitions().size());
         snapshot.partitions().entrySet().stream()
                 .sorted(Comparator.comparing((java.util.Map.Entry<PartitionRef, PartitionMetadataSnapshot> entry)
@@ -119,6 +122,54 @@ public final class MetadataSnapshotMain {
                             partition.isrIds().stream().sorted().map(String::valueOf)
                                     .collect(java.util.stream.Collectors.joining(",")));
                 });
+    }
+
+    private static void printQuorumMetadata(MetadataQuorumEvidence evidence, PrintStream output) {
+        output.println("quorum.metadata.status=" + evidence.status());
+        output.println("quorum.metadata.detail=" + (evidence.detail() == null ? "none" : evidence.detail()));
+        if (evidence.status() != MetadataQuorumEvidence.CollectionStatus.COLLECTED) {
+            output.println("quorum.leader.id=unknown");
+            output.println("quorum.leader.epoch=unknown");
+            output.println("quorum.high.watermark=unknown");
+            output.println("quorum.voter.count=unknown");
+            output.println("quorum.voter.ids=unknown");
+            output.println("quorum.observer.count=unknown");
+            output.println("quorum.observer.ids=unknown");
+            output.println("quorum.replica.max.lag=unknown");
+            return;
+        }
+
+        output.println("quorum.leader.id=" + value(evidence.leaderId()));
+        output.println("quorum.leader.epoch=" + value(evidence.leaderEpoch()));
+        output.println("quorum.high.watermark=" + value(evidence.highWatermark()));
+        output.println("quorum.voter.count=" + evidence.voters().size());
+        output.println("quorum.voter.ids=" + ids(evidence.voters()));
+        output.println("quorum.observer.count=" + evidence.observers().size());
+        output.println("quorum.observer.ids=" + ids(evidence.observers()));
+        long maxLag = java.util.stream.Stream.concat(
+                        evidence.voters().stream(), evidence.observers().stream())
+                .map(QuorumReplicaEvidence::lagBehindLeader)
+                .filter(java.util.Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .max().orElse(-1L);
+        output.println("quorum.replica.max.lag=" + (maxLag < 0 ? "unknown" : maxLag));
+        evidence.voters().forEach(replica -> printReplica("voter", replica, output));
+        evidence.observers().forEach(replica -> printReplica("observer", replica, output));
+    }
+
+    private static String ids(java.util.List<QuorumReplicaEvidence> replicas) {
+        return replicas.stream().map(replica -> Integer.toString(replica.replicaId()))
+                .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    private static void printReplica(String role, QuorumReplicaEvidence replica, PrintStream output) {
+        String prefix = "quorum." + role + "." + replica.replicaId() + ".";
+        output.println(prefix + "log.end.offset=" + value(replica.logEndOffset()));
+        output.println(prefix + "lag=" + value(replica.lagBehindLeader()));
+    }
+
+    private static String value(Number value) {
+        return value == null ? "unknown" : value.toString();
     }
 
     private static String value(String[] args, int index, String option) {
