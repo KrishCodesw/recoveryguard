@@ -122,7 +122,7 @@ public final class SQLiteEvidenceStore {
                             sequence INTEGER NOT NULL CHECK (sequence > 0),
                             observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
                             entry_type TEXT NOT NULL CHECK (
-                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'UNCLASSIFIED_CHANGE')
+                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'QUORUM_EVENT', 'UNCLASSIFIED_CHANGE')
                             ),
                             observed_at TEXT NOT NULL,
                             occurred_at TEXT,
@@ -183,7 +183,7 @@ public final class SQLiteEvidenceStore {
 
     /**
      * Rebuilds the timeline table when an older schema does not accept the
-     * additive UNCLASSIFIED_CHANGE entry type. Existing rows and hashes are copied unchanged.
+     * additive timeline entry types. Existing rows and hashes are copied unchanged.
      */
     private static void migrateTimelineEntryTypes(Connection connection) throws SQLException {
         String definition;
@@ -193,7 +193,8 @@ public final class SQLiteEvidenceStore {
             if (!result.next()) return;
             definition = result.getString(1);
         }
-        if (definition != null && definition.contains("UNCLASSIFIED_CHANGE")) return;
+        if (definition != null && definition.contains("UNCLASSIFIED_CHANGE")
+                && definition.contains("QUORUM_EVENT")) return;
         boolean originalAutoCommit = connection.getAutoCommit();
         connection.setAutoCommit(false);
         try (Statement statement = connection.createStatement()) {
