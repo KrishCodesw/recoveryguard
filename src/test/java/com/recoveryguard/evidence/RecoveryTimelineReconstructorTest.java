@@ -127,7 +127,7 @@ class RecoveryTimelineReconstructorTest {
                 MetadataQuorumEvidence.CollectionStatus.COLLECTED,
                 null, 8L, 100L, voters, List.of(), null);
         var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3), Map.of(),
-                Map.of(), FeatureMetadataEvidence.unavailable(t2, "not requested"), noLeader);
+                Map.of(), FeatureMetadataEvidence.unavailable(t2, "feature metadata not requested"), noLeader);
 
         RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
 
@@ -140,7 +140,7 @@ class RecoveryTimelineReconstructorTest {
     void doesNotInferQuorumChangesAcrossUnavailableEvidence() {
         var first = quorumSnapshot(t1, 1, List.of(1, 2));
         var second = new ClusterMetadataSnapshot("cluster-1", t2, Set.of(1, 2, 3), Map.of(),
-                Map.of(), FeatureMetadataEvidence.unavailable(t2, "quorum API unavailable"),
+                Map.of(), FeatureMetadataEvidence.unavailable(t2, "feature metadata not requested"),
                 MetadataQuorumEvidence.unavailable(t2, "quorum API unavailable"));
 
         RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
