@@ -308,6 +308,9 @@ class SQLiteEvidenceStoreTest {
             assertEquals(1, version.executeUpdate());
         }
 
+        store.initialize();
+        assertEquals(SQLiteEvidenceStore.CURRENT_SCHEMA_VERSION,
+                store.findInvestigation(investigationId).schemaVersion());
         ClusterMetadataSnapshot restored = store.loadObservations(investigationId).get(0);
         assertEquals(MetadataQuorumEvidence.CollectionStatus.UNAVAILABLE,
                 restored.metadataQuorumEvidence().status());
