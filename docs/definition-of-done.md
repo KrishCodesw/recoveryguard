@@ -298,6 +298,7 @@ This section records retained evidence on the current `main` branches. It is not
 - [ ] Product Observer integration on current `main` is not validated by the latest run. [Run 48487406795](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406795) was cancelled. P3 run [48369296411](https://github.com/KrishCodesw/recoveryguard/actions/runs/48369296411) and P4 run [48406689949](https://github.com/KrishCodesw/recoveryguard/actions/runs/48406689949) were also cancelled. The P3 and P5 PR-head Observer runs [48007882022](https://github.com/KrishCodesw/recoveryguard/actions/runs/48007882022) and [48486356688](https://github.com/KrishCodesw/recoveryguard/actions/runs/48486356688) failed. Do not treat these runs as passes.
 - [x] Product integration passed for five RG-06 evaluations and five RG-08 comparisons in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604).
 - [ ] Detailed ELR and rack snapshot values are not exposed as a stable public report/API contract. Extended evidence is persisted in SQLite.
+- [ ] A public API contract is not defined. P5 delivers the CLI report contract and schema v5; this does not define a public API.
 - [ ] RG-05 ELR-aware leader recovery is not validated. Metadata collection alone does not prove election behaviour.
 - [ ] Product/Lab comparison for RG-02 has not run.
 - [ ] Production security and deployment controls are not complete.
