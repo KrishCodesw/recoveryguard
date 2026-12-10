@@ -69,11 +69,11 @@ A snapshot uses multiple Admin API requests. It is not an atomic view of all bro
 | `BROKER_AVAILABLE` | Broker ID exists in the current broker set but not in the previous set |
 | `LEADER_CHANGED` | A partition exists in both snapshots and its leader ID changed |
 | `ISR_CHANGED` | A partition exists in both snapshots and its ISR set changed |
-| `QUORUM_LEADER_CHANGED` | Both adjacent quorum observations are collected, both leader IDs are known, and the leader ID changes |
+| `QUORUM_LEADER_CHANGED` | Both adjacent quorum observations are collected and the nullable leader state changes |
 | `QUORUM_VOTERS_CHANGED` | Both adjacent quorum observations are collected and the voter ID set changes |
 | `UNCLASSIFIED_CHANGE` | A snapshot field changes and no classified detector covers that field |
 
-Each event uses the current snapshot timestamp. Broker events include the broker ID and partitions assigned to that broker in either snapshot. Leader events include previous and current leader IDs. ISR events include broker IDs added to or removed from the ISR. Quorum leader events include the previous and current leader IDs. Quorum voter events include the symmetric difference between the previous and current voter ID sets. Quorum comparisons are skipped if either adjacent quorum result is not `COLLECTED`, or if either leader ID is unknown. These events describe observed metadata differences only; they do not state why a leader or voter changed.
+Each event uses the current snapshot timestamp. Broker events include the broker ID and partitions assigned to that broker in either snapshot. Leader events include previous and current leader IDs. ISR events include broker IDs added to or removed from the ISR. Quorum leader events include the previous and current leader IDs. Quorum voter events include the symmetric difference between the previous and current voter ID sets. Quorum comparisons are skipped if either adjacent quorum result is not `COLLECTED`. A leader event is emitted when the nullable leader state changes; the event lists only the leader IDs that Kafka reported. If both leader IDs are unknown, no leader event is emitted. These events describe observed metadata differences only; they do not state why a leader or voter changed.
 
 ### Snapshot field detector coverage
 
@@ -98,7 +98,7 @@ The detector audit covers every field in the current immutable snapshot model.
 | feature evidence `error` | No classified feature-error detector | `UNCLASSIFIED_CHANGE` |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
 | quorum evidence status or detail | No change event | Collection state is retained as source evidence |
-| quorum leader ID | Quorum leader detector | `QUORUM_LEADER_CHANGED` when both IDs are known |
+| quorum leader ID | Quorum leader detector | `QUORUM_LEADER_CHANGED` when the nullable leader state changes |
 | quorum voter IDs | Quorum voter detector | `QUORUM_VOTERS_CHANGED` |
 | quorum observers, offsets, lag, and high watermark | No classified change detector | Values remain in adjacent snapshots; no causal event is inferred |
 
