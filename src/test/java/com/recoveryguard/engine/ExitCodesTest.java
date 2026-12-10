@@ -13,6 +13,12 @@ class ExitCodesTest {
     }
 
     @Test
+    void publishesTheInvalidInputExitCode() {
+        assertEquals(30, ExitCodes.INVALID_INPUT);
+        assertEquals(40, ExitCodes.EXECUTION_ERROR);
+    }
+
+    @Test
     void returnsZeroOnlyWhenBothScopesAreValidated() {
         assertEquals(0, ExitCodes.from(result(
                 Verdict.RECOVERY_VALIDATED, DataIntegrityVerdict.DATA_INTEGRITY_VALIDATED)));
