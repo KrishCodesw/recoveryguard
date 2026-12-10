@@ -11,7 +11,7 @@ public record ObservationSourceResult(
         String detail,
         Instant startedAt,
         Instant completedAt) {
-    public enum Status { COMPLETE, PARTIAL, FAILED, UNAVAILABLE }
+    public enum Status { COMPLETE, PARTIAL, FAILED, UNAVAILABLE, UNSUPPORTED }
 
     public ObservationSourceResult(String source, Status status, String evidenceRef, String detail) {
         this(source, status, evidenceRef, detail, null, null);
@@ -22,7 +22,8 @@ public record ObservationSourceResult(
         Objects.requireNonNull(status, "status is required");
         if (evidenceRef != null && evidenceRef.isBlank()) throw new IllegalArgumentException("evidenceRef cannot be blank");
         if (detail != null && detail.isBlank()) throw new IllegalArgumentException("detail cannot be blank");
-        if ((status == Status.FAILED || status == Status.PARTIAL || status == Status.UNAVAILABLE)
+        if ((status == Status.FAILED || status == Status.PARTIAL || status == Status.UNAVAILABLE
+                || status == Status.UNSUPPORTED)
                 && detail == null) throw new IllegalArgumentException("non-complete source result requires detail");
         if ((startedAt == null) != (completedAt == null)) {
             throw new IllegalArgumentException("source timing requires both start and completion timestamps");
