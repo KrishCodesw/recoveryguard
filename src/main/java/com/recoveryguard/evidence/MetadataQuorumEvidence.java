@@ -28,15 +28,14 @@ public record MetadataQuorumEvidence(
     public MetadataQuorumEvidence {
         Objects.requireNonNull(observedAt, "observedAt is required");
         Objects.requireNonNull(status, "status is required");
-        Objects.requireNonNull(voters, "voters is required");
-        Objects.requireNonNull(observers, "observers is required");
-        voters = voters.stream().sorted(Comparator.comparingInt(QuorumReplicaEvidence::replicaId)).toList();
-        observers = observers.stream().sorted(Comparator.comparingInt(QuorumReplicaEvidence::replicaId)).toList();
-
         if (detail != null && detail.isBlank()) {
             throw new IllegalArgumentException("detail cannot be blank");
         }
         if (status == CollectionStatus.COLLECTED) {
+            Objects.requireNonNull(voters, "collected quorum evidence requires voters");
+            Objects.requireNonNull(observers, "collected quorum evidence requires observers");
+            voters = voters.stream().sorted(Comparator.comparingInt(QuorumReplicaEvidence::replicaId)).toList();
+            observers = observers.stream().sorted(Comparator.comparingInt(QuorumReplicaEvidence::replicaId)).toList();
             if (detail != null) {
                 throw new IllegalArgumentException("collected quorum evidence cannot have an error detail");
             }
@@ -58,28 +57,27 @@ public record MetadataQuorumEvidence(
                     || highWatermark != null && highWatermark < 0) {
                 throw new IllegalArgumentException("known quorum values must be non-negative");
             }
+            validateUniqueReplicaIds(voters, "voters");
+            validateUniqueReplicaIds(observers, "observers");
+            Set<Integer> voterIds = new HashSet<>();
+            voters.forEach(voter -> voterIds.add(voter.replicaId()));
+            if (observers.stream().anyMatch(observer -> voterIds.contains(observer.replicaId()))) {
+                throw new IllegalArgumentException("a quorum replica cannot be both a voter and an observer");
+            }
         } else {
             if (detail == null) {
                 throw new IllegalArgumentException("non-collected quorum evidence requires a detail");
             }
             if (leaderId != null || leaderEpoch != null || highWatermark != null
-                    || !voters.isEmpty() || !observers.isEmpty()) {
+                    || voters != null || observers != null) {
                 throw new IllegalArgumentException("non-collected quorum evidence cannot contain quorum values");
             }
-        }
-
-        validateUniqueReplicaIds(voters, "voters");
-        validateUniqueReplicaIds(observers, "observers");
-        Set<Integer> voterIds = new HashSet<>();
-        voters.forEach(voter -> voterIds.add(voter.replicaId()));
-        if (observers.stream().anyMatch(observer -> voterIds.contains(observer.replicaId()))) {
-            throw new IllegalArgumentException("a quorum replica cannot be both a voter and an observer");
         }
     }
 
     public static MetadataQuorumEvidence unavailable(Instant observedAt, String detail) {
         return new MetadataQuorumEvidence(observedAt, CollectionStatus.UNAVAILABLE,
-                null, null, null, List.of(), List.of(), detail);
+                null, null, null, null, null, detail);
     }
 
     public static MetadataQuorumEvidence unsupported(Instant observedAt, String detail) {
