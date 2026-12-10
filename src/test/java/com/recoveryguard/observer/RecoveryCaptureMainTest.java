@@ -16,6 +16,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -188,6 +191,48 @@ class RecoveryCaptureMainTest {
                 List.of(new ObservationSourceResult("cluster",
                         ObservationSourceResult.Status.COMPLETE, "cluster:" + index, null)),
                 "observation:" + index, null);
+    }
+
+
+    @Test
+    void returnsInvalidInputForDamagedStoredEvidenceHash() throws Exception {
+        Path database = tempDir.resolve("damaged-evidence.db");
+        SQLiteEvidenceStore store = new SQLiteEvidenceStore(database, "test-version");
+        store.initialize();
+        Instant firstAt = Instant.now().minusSeconds(5);
+        Instant secondAt = firstAt.plusSeconds(1);
+        ClusterMetadataSnapshot first = new ClusterMetadataSnapshot(
+                "cluster-damaged", firstAt, Set.of(1, 2), Map.of());
+        ClusterMetadataSnapshot second = new ClusterMetadataSnapshot(
+                "cluster-damaged", secondAt, Set.of(1, 2), Map.of());
+        UUID investigationId = store.createInvestigation("cluster-damaged", firstAt);
+        store.appendObservation(investigationId, 0, first);
+        store.appendObservation(investigationId, 1, second);
+        RecoveryTimeline timeline = new RecoveryTimelineReconstructor().reconstruct(List.of(first, second));
+        store.persistTimeline(investigationId, timeline);
+        UUID captureId = UUID.randomUUID();
+        store.appendPollAttempt(captureId, completeAttempt(0, firstAt));
+        store.appendPollAttempt(captureId, completeAttempt(1, secondAt));
+        store.verifyIntegrity(investigationId);
+        store.completeInvestigation(investigationId, secondAt.plusSeconds(1));
+
+        try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + store.databasePath());
+             Statement statement = connection.createStatement()) {
+            statement.execute("DROP TRIGGER observations_no_update");
+            statement.execute("UPDATE observations SET payload_sha256 = '" + "0".repeat(64)
+                    + "' WHERE investigation_id = '" + investigationId + "' AND observation_index = 0");
+        }
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream error = new ByteArrayOutputStream();
+        int exitCode = RecoveryCaptureMain.run(new String[]{
+                "--database", database.toString(),
+                "--evaluate-investigation", investigationId.toString(),
+                "--capture-id", captureId.toString()
+        }, new PrintStream(output), new PrintStream(error));
+
+        assertEquals(30, exitCode);
+        assertTrue(error.toString().contains("Evidence integrity check failed in observations"));
     }
 
 }
