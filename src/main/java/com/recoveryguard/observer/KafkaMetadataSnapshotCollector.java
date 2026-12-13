@@ -1,5 +1,7 @@
 package com.recoveryguard.observer;
 
+import com.recoveryguard.security.SensitiveValueRedactor;
+
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.FeatureMetadataEvidence;
 import com.recoveryguard.evidence.MetadataQuorumEvidence;
@@ -157,7 +159,7 @@ public final class KafkaMetadataSnapshotCollector {
                     Instant.now(), status, null, sources, null, detail);
             return new PollCollectionResult(null, attempt);
         } catch (SourceCollectionException exception) {
-            String detail = exception.getMessage();
+            String detail = SensitiveValueRedactor.redactText(exception.getMessage());
             completeUnattemptedSources(sources, detail);
             boolean hasCompletedSource = sources.stream().anyMatch(
                     source -> source.status() == ObservationSourceResult.Status.COMPLETE);
@@ -169,7 +171,7 @@ public final class KafkaMetadataSnapshotCollector {
             return new PollCollectionResult(null, attempt);
         } catch (Exception exception) {
             String detail = exception.getClass().getSimpleName() + ": "
-                    + (exception.getMessage() == null ? "no message returned" : exception.getMessage());
+                    + (SensitiveValueRedactor.redactText(exception.getMessage()) == null ? "no message returned" : SensitiveValueRedactor.redactText(exception.getMessage()));
             ensureFailedSource(sources, "metadata-client", detail);
             completeUnattemptedSources(sources, detail);
             ObservationPollAttempt.Status status = sources.stream().anyMatch(
@@ -324,7 +326,7 @@ public final class KafkaMetadataSnapshotCollector {
                 return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence, quorumEvidence);
             } catch (IllegalArgumentException exception) {
                 markSourceFailed(sourceResults, "partition-metadata",
-                        "Kafka returned malformed partition metadata: " + exception.getMessage());
+                        "Kafka returned malformed partition metadata: " + SensitiveValueRedactor.redactText(exception.getMessage()));
                 throw exception;
             }
         } finally {
@@ -343,7 +345,7 @@ public final class KafkaMetadataSnapshotCollector {
         private SourceCollectionException(String source, String operation, Throwable cause) {
             super("Kafka Admin source '" + source + "' failed at " + operation + ": "
                     + cause.getClass().getSimpleName() + ": "
-                    + (cause.getMessage() == null ? "no message returned" : cause.getMessage()),
+                    + (SensitiveValueRedactor.redactText(cause.getMessage()) == null ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage())),
                     cause);
             this.source = source;
         }
@@ -413,7 +415,7 @@ public final class KafkaMetadataSnapshotCollector {
         }
         String detail = "Kafka Admin operation '" + operation + "' failed after bounded attempts: "
                 + (lastFailure == null ? "unknown failure"
-                : lastFailure.getClass().getSimpleName() + ": " + lastFailure.getMessage());
+                : lastFailure.getClass().getSimpleName() + ": " + SensitiveValueRedactor.redactText(lastFailure.getMessage()));
         if (sourceResults != null) {
             sourceResults.add(new ObservationSourceResult(source,
                     ObservationSourceResult.Status.FAILED, null, detail, startedAt, Instant.now()));
@@ -482,7 +484,7 @@ public final class KafkaMetadataSnapshotCollector {
         } catch (ExecutionException | TimeoutException | RuntimeException exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             String reason = cause.getClass().getSimpleName() + ": "
-                    + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
+                    + (SensitiveValueRedactor.redactText(cause.getMessage()) == null ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage()));
             markSourceFailed(sourceResults, "feature-metadata", reason);
             return FeatureMetadataEvidence.error(observedAt, source.id(), reason);
         }
@@ -535,7 +537,7 @@ public final class KafkaMetadataSnapshotCollector {
             Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
                     ? exception.getCause() : exception;
             String detail = cause.getClass().getSimpleName() + ": "
-                    + (cause.getMessage() == null ? "no message returned" : cause.getMessage());
+                    + (SensitiveValueRedactor.redactText(cause.getMessage()) == null ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage()));
             MetadataQuorumEvidence evidence;
             ObservationSourceResult.Status sourceStatus;
             if (cause instanceof UnsupportedVersionException) {
