@@ -678,8 +678,8 @@ class KafkaMetadataSnapshotCollectorTest {
         FakeAdmin fake = new FakeAdmin() {
             @Override public KafkaFuture<String> clusterId() {
                 throw new DisconnectException(
-                        "sasl.jaas.config=module required username=\\"alice\\" password=\\""
-                                + secret + "\\";");
+                        "sasl.jaas.config=module required username=\"alice\" password=\""
+                                + secret + "\";");
             }
         };
 
