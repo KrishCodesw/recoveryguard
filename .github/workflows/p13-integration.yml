@@ -143,7 +143,9 @@ jobs:
 
       - name: Prepare writable pinned Lab run directory
         working-directory: product
-        run: cp -a .ci/recoveryguard-lab "$RUNNER_TEMP/recoveryguard-lab"
+        run: |
+          cp -a .ci/recoveryguard-lab "$RUNNER_TEMP/recoveryguard-lab"
+          chmod -R u+rwX "$RUNNER_TEMP/recoveryguard-lab"
 
       - name: Run three RG-02 Lab repetitions and Product validation
         working-directory: product
