@@ -8,7 +8,7 @@
 | Component | Exact revision | Source |
 |---|---|---|
 | Product | Recorded by the successful P13 run; see run summary below | [Product repository](https://github.com/KrishCodesw/recoveryguard) |
-| Lab | `599116fe715903177d48cbbea8a6e62d34bf9e09` | [Pinned Lab commit](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09) |
+| Lab | `8252271b8177c098c668d321d07670cee72cc301` | [Pinned Lab commit](https://github.com/KrishCodesw/recoveryguard-lab/commit/8252271b8177c098c668d321d07670cee72cc301) |
 
 The P13 workflow checks out Lab by this full commit SHA, never by a moving branch or tag.
 
@@ -45,8 +45,8 @@ Negative tests reject malformed JSON, stale run IDs, incomplete evidence, mismat
 
 ## Passing integration evidence
 
-- Product commit: pending P13 branch commit
-- Full integration workflow: pending
-- Passing run URL: pending
+- Product commit: recorded in the passing P13 workflow run
+- Full integration workflow: pending successful execution
+- Passing run URL: pending successful execution
 
 P13 is not complete until this section records the exact Product commit and a successful full integration run URL.
