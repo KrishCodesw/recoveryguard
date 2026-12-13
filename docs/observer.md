@@ -153,6 +153,22 @@ The Observer must not create a Kafka Consumer, subscribe or assign partitions, p
 
 Every new Admin API call requires a review of permissions, request cost, timeout, polling frequency, and failure behaviour.
 
+## 9.1 Automated Admin API allowlist
+
+The Observer's direct Kafka `Admin` calls are restricted to this read-only allowlist:
+
+| Admin API method | Purpose |
+|---|---|
+| `describeCluster` | Cluster identity and broker metadata |
+| `listTopics` | Enumerate topic names |
+| `describeTopics` | Read topic/partition metadata |
+| `describeFeatures` | Read broker and finalized feature metadata |
+| `describeMetadataQuorum` | Read KRaft quorum metadata |
+| `describeConfigs` | Read topic configuration metadata |
+| `close` | Release the Admin client |
+
+The Maven test `ObserverAdminReadOnlyBoundaryTest` scans Observer production sources for calls on variables typed as Kafka `Admin` and rejects methods outside this allowlist. A negative regression case proves that a mutating call such as `deleteTopics` is rejected. Any new Admin API method requires security review and a corresponding allowlist/documentation update.
+
 ## 10. Operational security
 
 - Use a dedicated least-privilege Kafka identity.
@@ -181,3 +197,8 @@ Every new Admin API call requires a review of permissions, request cost, timeout
 Product CI runs Observer integration tests against a pinned Lab revision. The test checks bounded capture, SQLite persistence, hash verification, repeatability of stable metadata, and detection of controlled leader and follower failures. It evaluates independent record-integrity evidence exported by the Lab. Its RG-06 path runs five isolated acknowledgement-uncertainty repetitions and compares each Lab result with the Product verdict. Product must report metadata recovery separately from record integrity. An unknown producer outcome remains `INCONCLUSIVE`.
 
 The Lab is a test fixture, not a product runtime dependency.
+
+
+## 13. Evidence file access controls
+
+The SQLite database, its `-wal`/`-shm` sidecars, and JSON reports contain sensitive operational metadata. Store them in owner-controlled directories. On POSIX systems, use `0700` for database/report directories and `0600` for database, sidecar, and report files; use equivalent restrictive ACLs on Windows. Grant access only to the RecoveryGuard service account and authorized investigators. Apply the same restrictions to backups and exports. Do not publish real evidence as CI artifacts; repository CI uses synthetic fixtures. These permissions are operator-enforced and are not automatically configured by the prototype.
