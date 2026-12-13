@@ -1,9 +1,11 @@
 package com.recoveryguard.observer;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.recoveryguard.engine.RecordIntegrityEvidence;
 import com.recoveryguard.engine.RecordIntegrityEvidence.PostRecoveryReadbackSource;
 import com.recoveryguard.engine.RecordIntegrityEvidence.ProducerAcknowledgementSource;
+import com.recoveryguard.engine.LoadedRecordIntegrityEvidence;
+import com.recoveryguard.engine.RecordIntegrityEvidenceEvaluator;
+import com.recoveryguard.engine.Outcome;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -56,6 +58,19 @@ class RecordEvidenceBoundaryTest {
         assertThrows(IllegalArgumentException.class,
                 () -> RecoveryCaptureMain.validateRecordEvidence(
                         evidence, "run-1", "cluster-1", List.of()));
+    }
+
+    @Test
+    void partialProducerEvidenceRemainsInconclusive() {
+        RecordIntegrityEvidence partial = new RecordIntegrityEvidence(
+                1, "cluster-1", "run-1",
+                new ProducerAcknowledgementSource("producer", false, List.of()),
+                new PostRecoveryReadbackSource("readback", true, List.of()));
+
+        var result = new RecordIntegrityEvidenceEvaluator().evaluate(
+                "cluster-1", new LoadedRecordIntegrityEvidence(partial, "a".repeat(64)));
+
+        org.junit.jupiter.api.Assertions.assertEquals(Outcome.INCONCLUSIVE, result.outcome());
     }
 
     private static RecordIntegrityEvidence evidence() {
