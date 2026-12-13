@@ -44,7 +44,7 @@ This topology is for local development and controlled experiments. It is **not**
 - **Plaintext listeners must not be exposed to untrusted networks** or used with production data.
 - **Local rack labels are not an availability-zone test.** They do not reproduce independent physical or cloud failure domains.
 - **No TLS/SASL** is configured in the default profile. Security controls are deferred to Level B.
-- **Broker data uses a temporary filesystem.** It survives a container restart but is removed when the container is removed. A new cluster after container removal starts with clean broker data.
+- **Broker data uses a temporary filesystem.** It disappears when the container stops (not just when it is removed) and is removed when the container is removed. A new cluster after container removal starts with clean broker data. Do not restart brokers expecting logs to remain.
 - **Controller-only quorum loss cannot be isolated** in the combined profile because stopping a node also removes a broker. Use the dedicated-controller profile for RG-04.
 - **Independent data-disk failure cannot be tested** against the shared log path because `metadata.log.dir` is not set and broker log storage also holds the KRaft metadata log. Do not run destructive storage tests against it.
 - **No real PVC replacement** — the Compose Lab is not a Kubernetes/Strimzi deployment.
