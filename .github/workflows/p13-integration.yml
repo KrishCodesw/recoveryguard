@@ -142,6 +142,8 @@ jobs:
         run: |
           cp -a .ci/recoveryguard-lab "$RUNNER_TEMP/recoveryguard-lab"
           chmod -R u+rwX "$RUNNER_TEMP/recoveryguard-lab"
+          mkdir -p "$RUNNER_TEMP/recoveryguard-lab/runs/rg02-p13"
+          chmod -R u+rwX "$RUNNER_TEMP/recoveryguard-lab/runs"
 
       - name: Start dedicated-controller and six-broker Lab topology
         working-directory: ${{ runner.temp }}/recoveryguard-lab
