@@ -1,5 +1,7 @@
 package com.recoveryguard.observer;
 
+import com.recoveryguard.security.SensitiveValueRedactor;
+
 import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
@@ -59,7 +61,7 @@ public final class MetadataSnapshotMain {
                 throw new IllegalArgumentException("--timeout-ms must be between 100 and 120000");
             }
         } catch (IllegalArgumentException exception) {
-            error.println("Argument error: " + exception.getMessage());
+            error.println("Argument error: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             usage(error);
             return 2;
         }
@@ -87,7 +89,7 @@ public final class MetadataSnapshotMain {
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             error.println("Kafka metadata collection failed: "
-                    + cause.getClass().getSimpleName() + ": " + cause.getMessage());
+                    + cause.getClass().getSimpleName() + ": " + SensitiveValueRedactor.redactText(cause.getMessage()));
             return 1;
         }
     }
