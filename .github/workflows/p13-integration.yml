@@ -141,9 +141,14 @@ jobs:
         working-directory: product/.ci/recoveryguard-lab
         run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml up -d --wait --wait-timeout 300
 
+      - name: Prepare writable pinned Lab run directory
+        working-directory: product
+        run: cp -a .ci/recoveryguard-lab "$RUNNER_TEMP/recoveryguard-lab"
+
       - name: Run three RG-02 Lab repetitions and Product validation
         working-directory: product
         env:
+          LAB_DIR: ${{ runner.temp }}/recoveryguard-lab
           RG02_COMPOSE_PROJECT: recoveryguard-p13-rg02
           RG02_PRODUCT_REPETITIONS: "3"
         run: bash scripts/verify-rg02-product-integration.sh
@@ -155,7 +160,7 @@ jobs:
           name: p13-rg02-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             /tmp/recoveryguard-p13-rg02
-            product/.ci/recoveryguard-lab/runs/rg02-p13
+            ${{ runner.temp }}/recoveryguard-lab/runs/rg02-p13
           if-no-files-found: error
           retention-days: 30
 
