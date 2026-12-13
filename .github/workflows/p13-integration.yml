@@ -137,15 +137,15 @@ jobs:
           mvn --batch-mode --no-transfer-progress package -DskipTests
           mvn --batch-mode --no-transfer-progress -f .ci/recoveryguard-lab/ground-truth/pom.xml clean verify
 
-      - name: Start dedicated-controller and six-broker Lab topology
-        working-directory: product/.ci/recoveryguard-lab
-        run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml up -d --wait --wait-timeout 300
-
       - name: Prepare writable pinned Lab run directory
         working-directory: product
         run: |
           cp -a .ci/recoveryguard-lab "$RUNNER_TEMP/recoveryguard-lab"
           chmod -R u+rwX "$RUNNER_TEMP/recoveryguard-lab"
+
+      - name: Start dedicated-controller and six-broker Lab topology
+        working-directory: ${{ runner.temp }}/recoveryguard-lab
+        run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml up -d --wait --wait-timeout 300
 
       - name: Run three RG-02 Lab repetitions and Product validation
         working-directory: product
@@ -168,10 +168,10 @@ jobs:
 
       - name: Show six-broker Lab logs on failure
         if: failure()
-        working-directory: product/.ci/recoveryguard-lab
+        working-directory: ${{ runner.temp }}/recoveryguard-lab
         run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml logs --no-color
 
       - name: Stop six-broker Lab topology
         if: always()
-        working-directory: product/.ci/recoveryguard-lab
+        working-directory: ${{ runner.temp }}/recoveryguard-lab
         run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml down --volumes --remove-orphans
