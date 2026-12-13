@@ -671,6 +671,26 @@ class KafkaMetadataSnapshotCollectorTest {
         }
     }
 
+
+    @Test
+    void sensitiveKafkaConfigValuesNeverEnterPersistablePollEvidence() throws Exception {
+        String secret = "never-persist-this-jaas-password";
+        FakeAdmin fake = new FakeAdmin() {
+            @Override public KafkaFuture<String> clusterId() {
+                throw new DisconnectException(
+                        "sasl.jaas.config=module required username=\"alice\" password=\""
+                                + secret + "\";");
+            }
+        };
+
+        var result = new KafkaMetadataSnapshotCollector(properties -> fake)
+                .collectWithEvidence(clientProperties(), 500, 0);
+        String evidenceText = result.attempt().toString();
+
+        assertFalse(evidenceText.contains(secret));
+        assertTrue(evidenceText.contains("<redacted>"));
+    }
+
     @Test
     void rejectsMissingClientProperties() {
         assertThrows(IllegalArgumentException.class,

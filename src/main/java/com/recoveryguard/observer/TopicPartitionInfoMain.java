@@ -1,5 +1,7 @@
 package com.recoveryguard.observer;
 
+import com.recoveryguard.security.SensitiveValueRedactor;
+
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.DescribeTopicsResult;
@@ -45,7 +47,7 @@ public final class TopicPartitionInfoMain {
         try {
             options = parseOptions(args);
         } catch (IllegalArgumentException exception) {
-            error.println("Argument error: " + exception.getMessage());
+            error.println("Argument error: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             printUsage(error);
             return 2;
         }
@@ -118,7 +120,7 @@ public final class TopicPartitionInfoMain {
 
     private static String failureMessage(Exception exception) {
         Throwable cause = exception.getCause() == null ? exception : exception.getCause();
-        String message = cause.getMessage();
+        String message = SensitiveValueRedactor.redactText(cause.getMessage());
         return message == null || message.isBlank()
                 ? cause.getClass().getSimpleName()
                 : cause.getClass().getSimpleName() + ": " + message;

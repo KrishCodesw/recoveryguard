@@ -1,5 +1,7 @@
 package com.recoveryguard.observer;
 
+import com.recoveryguard.security.SensitiveValueRedactor;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.recoveryguard.engine.CheckResult;
@@ -72,7 +74,7 @@ public final class RecoveryCaptureMain {
                 return evaluateStoredEvidence(options, output, error);
             }
         } catch (IllegalArgumentException exception) {
-            error.println("Argument error: " + exception.getMessage());
+            error.println("Argument error: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             usage(error);
             return ExitCodes.INVALID_INPUT;
         }
@@ -206,14 +208,14 @@ public final class RecoveryCaptureMain {
                                     com.recoveryguard.evidence.ObservationSourceResult.Status.FAILED,
                                     null, detail)), null, detail));
                 } catch (RuntimeException persistenceFailure) {
-                    error.println("Could not retain the interrupted poll: " + persistenceFailure.getMessage());
+                    error.println("Could not retain the interrupted poll: " + SensitiveValueRedactor.redactText(persistenceFailure.getMessage()));
                 }
             }
             if (store != null && investigationId != null) {
                 try { store.interruptInvestigation(investigationId); }
                 catch (RuntimeException persistenceFailure) {
                     error.println("Could not mark the active investigation interrupted: "
-                            + persistenceFailure.getMessage());
+                            + SensitiveValueRedactor.redactText(persistenceFailure.getMessage()));
                 }
             }
             Thread.currentThread().interrupt();
@@ -221,15 +223,15 @@ public final class RecoveryCaptureMain {
                     + (captureId == null ? "" : " capture.id=" + captureId));
             return ExitCodes.EXECUTION_ERROR;
         } catch (IllegalArgumentException exception) {
-            error.println("Invalid evidence or input: " + exception.getMessage());
+            error.println("Invalid evidence or input: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             return ExitCodes.INVALID_INPUT;
         } catch (IOException exception) {
-            error.println("Invalid evidence input: " + exception.getMessage());
+            error.println("Invalid evidence input: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             return ExitCodes.INVALID_INPUT;
         } catch (Exception exception) {
             Throwable cause = exception.getCause() == null ? exception : exception.getCause();
             error.println("Metadata capture failed: "
-                    + cause.getClass().getSimpleName() + ": " + cause.getMessage()
+                    + cause.getClass().getSimpleName() + ": " + SensitiveValueRedactor.redactText(cause.getMessage())
                     + (captureId == null ? "" : " capture.id=" + captureId));
             return ExitCodes.EXECUTION_ERROR;
         }
@@ -291,29 +293,29 @@ public final class RecoveryCaptureMain {
             }
             return ExitCodes.from(validation);
         } catch (IllegalArgumentException exception) {
-            error.println("Invalid evidence or input: " + exception.getMessage());
+            error.println("Invalid evidence or input: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             return ExitCodes.INVALID_INPUT;
         } catch (IOException exception) {
-            error.println("Invalid evidence input: " + exception.getMessage());
+            error.println("Invalid evidence input: " + SensitiveValueRedactor.redactText(exception.getMessage()));
             return ExitCodes.INVALID_INPUT;
         } catch (com.recoveryguard.persistence.PersistenceException exception) {
             if (isInvalidStoredEvidence(exception)) {
-                error.println("Invalid stored evidence: " + exception.getMessage());
+                error.println("Invalid stored evidence: " + SensitiveValueRedactor.redactText(exception.getMessage()));
                 return ExitCodes.INVALID_INPUT;
             }
             error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
-                    + ": " + exception.getMessage());
+                    + ": " + SensitiveValueRedactor.redactText(exception.getMessage()));
             return ExitCodes.EXECUTION_ERROR;
         } catch (Exception exception) {
             error.println("Final evaluation failed: " + exception.getClass().getSimpleName()
-                    + ": " + exception.getMessage());
+                    + ": " + SensitiveValueRedactor.redactText(exception.getMessage()));
             return ExitCodes.EXECUTION_ERROR;
         }
     }
 
     private static boolean isInvalidStoredEvidence(
             com.recoveryguard.persistence.PersistenceException exception) {
-        String message = exception.getMessage();
+        String message = SensitiveValueRedactor.redactText(exception.getMessage());
         return message != null && (
                 message.equals("Investigation was not found")
                 || message.startsWith("Evidence integrity check failed in ")
