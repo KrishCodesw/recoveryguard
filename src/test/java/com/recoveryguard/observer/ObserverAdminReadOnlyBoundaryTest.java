@@ -50,13 +50,14 @@ class ObserverAdminReadOnlyBoundaryTest {
     }
 
     private static Set<String> findAdminCalls(String source) {
-        Matcher declarations = ADMIN_VARIABLE.matcher(stripCommentsAndStrings(source));
+        String code = stripCommentsAndStrings(source);
+        Matcher declarations = ADMIN_VARIABLE.matcher(code);
         Set<String> variables = new LinkedHashSet<>();
         while (declarations.find()) variables.add(declarations.group(1));
         Set<String> calls = new LinkedHashSet<>();
         for (String variable : variables) {
             Matcher invocation = Pattern.compile("\\b" + Pattern.quote(variable)
-                    + "\\s*\\.\\s*(\\w+)\\s*\\(").matcher(source);
+                    + "\\s*\\.\\s*(\\w+)\\s*\\(").matcher(code);
             while (invocation.find()) calls.add(invocation.group(1));
         }
         return calls;
