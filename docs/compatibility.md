@@ -8,7 +8,7 @@
 | Component | Exact revision | Source |
 |---|---|---|
 | Product | Recorded by the successful P13 run; see run summary below | [Product repository](https://github.com/KrishCodesw/recoveryguard) |
-| Lab | `8252271b8177c098c668d321d07670cee72cc301` | [Pinned Lab commit](https://github.com/KrishCodesw/recoveryguard-lab/commit/8252271b8177c098c668d321d07670cee72cc301) |
+| Lab | `599116fe715903177d48cbbea8a6e62d34bf9e09` | [Pinned Lab commit](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09) |
 
 The P13 workflow checks out Lab by this full commit SHA, never by a moving branch or tag.
 
