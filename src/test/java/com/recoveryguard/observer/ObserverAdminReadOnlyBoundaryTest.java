@@ -43,8 +43,14 @@ class ObserverAdminReadOnlyBoundaryTest {
         assertTrue(unexpected.isEmpty(), "Undocumented or mutating Kafka Admin API calls: " + unexpected);
     }
 
+    private static String stripCommentsAndStrings(String source) {
+        return source.replaceAll("(?s)/\\*.*?\\*/", " ")
+                .replaceAll("//[^\\r\\n]*", " ")
+                .replaceAll("\\\"(?:\\\\\\\\.|[^\\\"\\\\\\\\])*\\\"", "\\\"\\\"");
+    }
+
     private static Set<String> findAdminCalls(String source) {
-        Matcher declarations = ADMIN_VARIABLE.matcher(source);
+        Matcher declarations = ADMIN_VARIABLE.matcher(stripCommentsAndStrings(source));
         Set<String> variables = new LinkedHashSet<>();
         while (declarations.find()) variables.add(declarations.group(1));
         Set<String> calls = new LinkedHashSet<>();
