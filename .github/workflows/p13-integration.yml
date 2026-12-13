@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: p13-integration-${{ github.event.pull_request.number || github.ref }}
+  group: p13-integration-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
