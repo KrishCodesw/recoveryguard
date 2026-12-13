@@ -1,6 +1,8 @@
 name: P13 pinned Product-Lab integration
 
 on:
+  push:
+    branches: [p13/pinned-lab-integration]
   pull_request:
     branches: [main]
     paths:
@@ -21,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  LAB_SHA: 599116fe715903177d48cbbea8a6e62d34bf9e09
+  LAB_SHA: 8252271b8177c098c668d321d07670cee72cc301
 
 jobs:
   observer-scenarios:
