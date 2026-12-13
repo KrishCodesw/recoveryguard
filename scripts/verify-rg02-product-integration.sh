@@ -42,13 +42,21 @@ for attempt in $(seq 1 "$REPETITIONS"); do
   jq -e --arg run "$run_id" '
     .status == "PASS"
     and .scanComplete == true
-    and .runId == $run
     and .confirmedWrites == 32000
     and .preservedWrites == 32000
     and .missingConfirmedWrites == 0
     and .payloadMismatches == 0
     and .locationMismatches == 0
   ' "$lab_report" >/dev/null
+  jq -e --arg run "$run_id" '
+    .schemaVersion == 1
+    and .runId == $run
+    and .producerAcknowledgements.complete == true
+    and .postRecoveryReadback.complete == true
+    and .producerAcknowledgements.sourceId != .postRecoveryReadback.sourceId
+    and ([.producerAcknowledgements.outcomes[] | select(.outcome == "ACKNOWLEDGED")] | length) == 32000
+    and ([.postRecoveryReadback.records[]] | length) == 32000
+  ' "$evidence_bundle" >/dev/null
 
   java -jar "$PRODUCT_JAR" \
     --bootstrap-server "$BOOTSTRAP_SERVERS" \
