@@ -28,10 +28,10 @@ jobs:
 
     steps:
       - name: Check out product
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Check out pinned Lab infrastructure
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: KrishCodesw/recoveryguard-lab
           # Pin the Lab revision that includes RG-06 and the RG-01 sustained-load
@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
         with:
           distribution: temurin
           java-version: "17"
@@ -70,7 +70,7 @@ jobs:
 
       - name: Preserve Product and Lab evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: observer-integration-evidence-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.RECOVERYGUARD_EVIDENCE_DIR }}
