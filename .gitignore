@@ -7,3 +7,8 @@
 
 # Local integration traces and debug output
 integration-*.log
+
+# Generated sample artifacts (documentation samples only, not committed)
+data/
+reports/
+dependency-reduced-pom.xml

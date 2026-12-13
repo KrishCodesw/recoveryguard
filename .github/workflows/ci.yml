@@ -33,3 +33,13 @@ jobs:
 
       - name: Run Maven tests
         run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Build shaded runnable JAR
+        run: mvn --batch-mode --no-transfer-progress package -DskipTests
+
+      - name: Run --help smoke test on shaded JAR
+        run: |
+          JAR="target/recoveryguard-0.1.0-SNAPSHOT.jar"
+          echo "Using JAR: $JAR"
+          test -f "$JAR"
+          java -jar "$JAR" --help
