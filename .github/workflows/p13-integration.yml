@@ -1,0 +1,168 @@
+name: P13 pinned Product-Lab integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/p13-integration.yml"
+      - ".github/workflows/observer-integration.yml"
+      - "scripts/verify-lab-observer.sh"
+      - "scripts/verify-rg02-product-integration.sh"
+      - "src/**"
+      - "pom.xml"
+      - "docs/compatibility.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: p13-integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+env:
+  LAB_SHA: 599116fe715903177d48cbbea8a6e62d34bf9e09
+
+jobs:
+  observer-scenarios:
+    name: RG-00, RG-01, RG-06 and RG-08 Product integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RECOVERYGUARD_EVIDENCE_DIR: /tmp/recoveryguard-p13-observer
+      RECOVERYGUARD_KEEP_EVIDENCE: "1"
+    steps:
+      - name: Check out Product
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: product
+
+      - name: Check out pinned Lab
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: KrishCodesw/recoveryguard-lab
+          ref: ${{ env.LAB_SHA }}
+          path: product/.ci/recoveryguard-lab
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: product/pom.xml
+
+      - name: Record exact source revisions
+        working-directory: product
+        run: |
+          mkdir -p "$RECOVERYGUARD_EVIDENCE_DIR"
+          printf 'product_sha=%s\nlab_sha=%s\n' "$GITHUB_SHA" "$LAB_SHA" > "$RECOVERYGUARD_EVIDENCE_DIR/revisions.txt"
+          test "$(git -C .ci/recoveryguard-lab rev-parse HEAD)" = "$LAB_SHA"
+
+      - name: Start pinned Lab Kafka 4.4.0 topology
+        working-directory: product/.ci/recoveryguard-lab
+        run: docker compose up -d --wait --wait-timeout 240
+
+      - name: Build and test Product
+        working-directory: product
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Build Lab ground-truth recorder
+        working-directory: product
+        run: mvn --batch-mode --no-transfer-progress -f .ci/recoveryguard-lab/ground-truth/pom.xml clean verify
+
+      - name: Run RG-00, RG-01, RG-06 and RG-08 Product integration
+        working-directory: product
+        run: bash scripts/verify-lab-observer.sh
+
+      - name: Preserve observer scenario evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: p13-observer-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/recoveryguard-p13-observer
+            product/.ci/recoveryguard-lab/runs
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Stop pinned Lab topology
+        if: always()
+        working-directory: product/.ci/recoveryguard-lab
+        run: docker compose down --volumes --remove-orphans
+
+  rg02-integration:
+    name: RG-02 six-broker Lab/Product evidence integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RG02_COMPOSE_PROJECT: recoveryguard-p13-rg02
+      RG02_PRODUCT_OUTPUT: /tmp/recoveryguard-p13-rg02
+    steps:
+      - name: Check out Product
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: product
+
+      - name: Check out pinned Lab
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: KrishCodesw/recoveryguard-lab
+          ref: ${{ env.LAB_SHA }}
+          path: product/.ci/recoveryguard-lab
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: product/pom.xml
+
+      - name: Record exact source revisions
+        working-directory: product
+        run: |
+          mkdir -p "$RG02_PRODUCT_OUTPUT"
+          printf 'product_sha=%s\nlab_sha=%s\n' "$GITHUB_SHA" "$LAB_SHA" > "$RG02_PRODUCT_OUTPUT/revisions.txt"
+          test "$(git -C .ci/recoveryguard-lab rev-parse HEAD)" = "$LAB_SHA"
+
+      - name: Build Product and Lab recorder
+        working-directory: product
+        run: |
+          mvn --batch-mode --no-transfer-progress clean verify
+          mvn --batch-mode --no-transfer-progress package -DskipTests
+          mvn --batch-mode --no-transfer-progress -f .ci/recoveryguard-lab/ground-truth/pom.xml clean verify
+
+      - name: Start dedicated-controller and six-broker Lab topology
+        working-directory: product/.ci/recoveryguard-lab
+        run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml up -d --wait --wait-timeout 300
+
+      - name: Run three RG-02 Lab repetitions and Product validation
+        working-directory: product
+        env:
+          RG02_COMPOSE_PROJECT: recoveryguard-p13-rg02
+          RG02_PRODUCT_REPETITIONS: "3"
+        run: bash scripts/verify-rg02-product-integration.sh
+
+      - name: Preserve RG-02 evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: p13-rg02-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/recoveryguard-p13-rg02
+            product/.ci/recoveryguard-lab/runs/rg02-p13
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Show six-broker Lab logs on failure
+        if: failure()
+        working-directory: product/.ci/recoveryguard-lab
+        run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml logs --no-color
+
+      - name: Stop six-broker Lab topology
+        if: always()
+        working-directory: product/.ci/recoveryguard-lab
+        run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml down --volumes --remove-orphans
