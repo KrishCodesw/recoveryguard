@@ -231,7 +231,7 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [x] Lab ground-truth build and tests pass. The pinned Lab ground-truth Maven build passed in the RG-02 job of [P13 run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
 - [ ] Shell scripts pass syntax checks and lint checks.
 - [x] Compose profiles pass health checks. The pinned Kafka 4.4.0 Lab profiles started with Docker Compose health checks in [P13 run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048); the RG-02 job completed successfully.
-- [x] Product/Lab integration tests pass against a pinned Lab commit. The RG-02 three-repetition Product/Lab comparison passed against the pinned Lab SHA in [P13 run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Other P13 scenario integration remains open.
+- [x] The P13 RG-02 Product/Lab integration passes against the pinned Lab commit. Three repetitions passed in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The RG-00/RG-01/RG-06/RG-08 Product integration job remains open.
 - [ ] All required scenario workflows pass.
 - [x] CI preserves required evidence even when a scenario fails. See P13 artifact upload steps in [workflow](../.github/workflows/p13-integration.yml) and retained artifacts in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
 - [x] CI fails if required evidence is absent or incomplete. The P13 workflow uses `if-no-files-found: error`; scenario scripts assert required evidence files. See [workflow](../.github/workflows/p13-integration.yml).
