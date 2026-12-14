@@ -12,15 +12,15 @@ This report separates Lab acceptance from Product integration. A Lab pass does n
 
 | Scenario | Lab result | Product result | Final status |
 |---|---|---|---|
-| RG-00 | 3 repetitions passed | P13 runs one controlled Product observation and separate record-evidence evaluation | Accepted for this test profile |
-| RG-01 | 3 repetitions passed | P13 runs one Product follower-outage observation and separate record-evidence evaluation | Accepted for this test profile |
+| RG-00 | 3 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
+| RG-01 | 3 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
 | RG-02 | 3 repetitions passed | P13 runs 3 Lab/Product evidence comparisons | Accepted for record-integrity comparison; recovery verdict remains evidence-dependent |
 | RG-03 | No accepted run | No Product test | BLOCKED |
 | RG-04 | 3-run workflow and runner exist; no accepted run is recorded | No Product integration | OPEN |
 | RG-05 | ELR preflight passed; corrected 3-run recovery acceptance is pending | No Product integration | OPEN |
-| RG-06 | 5 repetitions passed | P13 evaluates 5 independent evidence bundles | Accepted for acknowledgement-uncertainty handling |
+| RG-06 | 5 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
 | RG-07 | No accepted run | No Product test | BLOCKED |
-| RG-08 | 5 repetitions passed | P13 compares 5 high-frequency Lab runs with sparse Product snapshots | Accepted for the tested observation-gap case |
+| RG-08 | 5 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
 | RG-09 | No accepted run | No Product test | BLOCKED |
 
 The P13 workflow is [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). It checks out Product at test head `2b234e724a4caadcf9fbf9970f5b5fd10c317717` and Lab at the pinned commit above. The RG-02 job passed its three repetitions and preserved the Product and Lab evidence in [artifact 16757653310](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
@@ -33,7 +33,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes in one KRaft Compose cluster. The scenario uses a unique topic with replication factor 3.
 
-**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Product: 1 controlled observation in the P13 observer job.
+**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Historical Product integration passed. The current P13 pinned observer job has one Product observation and is still in progress; it is not an accepted current-code result yet.
 
 **Result:** Lab preserved 30,000 of 30,000 confirmed writes. It reported no missing confirmed writes, payload mismatches, location mismatches, duplicate IDs, or unknown outcomes. The P13 Product assertion requires a completed capture, a detected leader change, and a recovery verdict of `RECOVERY_VALIDATED`. The Product also evaluates the separate Lab record bundle in a second capture.
 
@@ -52,7 +52,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes in one KRaft Compose cluster. The test stops a follower that is not the partition leader or active KRaft controller. The topic uses replication factor 3 and minimum ISR 2.
 
-**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Product: 1 controlled observation in the P13 observer job.
+**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Historical Product integration passed. The current P13 pinned observer job has one Product observation and is still in progress; it is not an accepted current-code result yet.
 
 **Result:** Lab preserved 30,000 of 30,000 confirmed writes. All three verifier results passed. Product must observe broker unavailable/available signals and ISR change, then report `RECOVERY_VALIDATED` for the metadata observation. Product evaluates the independent record bundle in a separate capture. The Lab CI workload is 10,000 records; it is not a high-throughput benchmark.
 
@@ -148,7 +148,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes, one topic per run, and Toxiproxy on the producer response path.
 
-**Repetitions:** Lab: 5 isolated repetitions. Product: 5 independent evidence-bundle evaluations in the P13 observer job.
+**Repetitions:** Lab: 5 isolated repetitions. Historical Product integration passed five evaluations. The current P13 observer job plans five independent evidence-bundle evaluations and remains in progress.
 
 **Result:** Each Lab run had one confirmed write and one unknown producer outcome. All five confirmed writes were preserved. The verifier returned `INCONCLUSIVE` as expected. Product must return data-integrity `INCONCLUSIVE` for each bundle and keep the unknown outcome visible.
 
@@ -185,7 +185,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes. Lab monitor interval: 100 ms. Product snapshot interval: 60 seconds.
 
-**Repetitions:** Lab: 5 isolated runs, 15,000 records per run. Product: 5 comparisons in the P13 observer job.
+**Repetitions:** Lab: 5 isolated runs, 15,000 records per run. Historical Product integration passed five comparisons. The current P13 observer job plans five comparisons and remains in progress.
 
 **Result:** Lab observed ISR 3→2→3 in each run. It preserved 75,000 of 75,000 confirmed writes. The sparse Product endpoints were equal. Product must report `RECOVERY_NOT_OBSERVED`, not claim that no transient change occurred, and keep the observation-gap limitation visible.
 
