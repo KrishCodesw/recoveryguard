@@ -1,8 +1,8 @@
 # Validation Contract
 
 **Component:** Stage 4 Validation Engine  
-**Status:** Internal validation implementation is merged; public API and production profile remain under review  
-**Implementation baseline:** Product PR #13 and Lab PR #6, merged to `main`
+**Status:** Internal validation implementation and CLI report schema v5 are implemented; a public service API and production validation profile are not defined  
+**Implementation baseline:** Product main commit [05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a)
 
 ## 1. Purpose
 
@@ -38,21 +38,25 @@ A check evaluator may read an immutable evidence model supplied by its caller. I
 The current Observer can collect:
 
 - Kafka cluster identity and broker membership;
-- topic and partition metadata;
-- partition leaders;
-- assigned replicas;
-- in-sync replicas (ISR);
-- topic configuration metadata;
-- observation timestamps and observed metadata changes.
+- broker rack labels returned by Kafka metadata;
+- topic and partition metadata, leaders, assigned replicas, and ISR;
+- partition ELR and last-known ELR candidate IDs when returned;
+- broker-supported and cluster-finalized Kafka feature ranges, source broker ID, and finalized feature epoch;
+- KRaft metadata quorum leader, epoch, voters, observers, high watermark, and replica offsets/lag where returned;
+- observation timestamps, request timing, source results, poll attempts, and observation-gap findings.
 
-This evidence can support claims about the metadata state observed by RecoveryGuard.
+This evidence can support claims about the metadata values observed by RecoveryGuard. It can show a state change between observations when the relevant values differ and the change detector classifies that difference.
 
 It cannot prove:
 
 - that every acknowledged record is present;
 - that a record payload is unchanged;
 - that an acknowledged write survived a failure;
-- that an application transaction or business invariant is correct.
+- that Kafka elected a leader because of a particular cause or ELR rule;
+- that an application transaction or business invariant is correct; or
+- that a transient state did not occur between observations.
+
+A missing ELR value is unavailable evidence. It is not proof that ELR is disabled. A broker missing from a metadata response is not direct proof that its process is stopped. Quorum and ELR metadata do not replace controlled election or failure-domain tests.
 
 ### 3.2 Stored-evidence integrity
 
@@ -117,40 +121,57 @@ The record-level evaluator is implemented for supplied external evidence bundles
 
 ## 6. Verdict contract and approved decisions
 
-The approved internal verdict values are:
+The Product CLI report schema is version 5. The JSON report carries separate recovery and data-integrity verdicts. This is a CLI report contract, not a public service API.
 
+The current internal verdict values are:
+
+**Recovery**
 - `RECOVERY_VALIDATED`
 - `RECOVERY_FAILURE`
+- `RECOVERY_NOT_OBSERVED`
+- `INCONCLUSIVE`
+- `VALIDATION_ERROR`
+
+**Data integrity**
+- `NOT_ASSESSED`
+- `DATA_INTEGRITY_VALIDATED`
 - `DATA_INTEGRITY_FAILURE`
 - `INCONCLUSIVE`
 - `VALIDATION_ERROR`
 
-They are not yet a stable external API or customer report schema.
-
 ### 6.1 Validation scopes
 
-RecoveryGuard must report metadata recovery validation and data integrity validation as separate scopes.
+- `RECOVERY_VALIDATED` means the required metadata/recovery checks passed for the declared scope. It does not prove that acknowledged records were preserved.
+- `RECOVERY_FAILURE` means a recovery-proof check has evidence for a proven recovery invariant violation.
+- `RECOVERY_NOT_OBSERVED` means a complete, usable observation window did not show the required recovery transition. It does not prove that a transient transition did not occur between polls.
+- `DATA_INTEGRITY_VALIDATED` means the required independent record-integrity checks passed for the supplied bundle and declared scope.
+- `DATA_INTEGRITY_FAILURE` means independent record evidence proves a declared integrity invariant was violated.
+- A metadata-only investigation reports data integrity as `NOT_ASSESSED`.
+- A failure in one scope is not relabelled as a failure in the other scope.
 
-- `RECOVERY_VALIDATED` means that the approved metadata recovery checks passed for the declared recovery scope. It does not mean that acknowledged records were preserved.
-- `RECOVERY_FAILURE` means that approved evidence proves that the declared recovery condition failed.
-- `DATA_INTEGRITY_FAILURE` means that independent record-level evidence proves that the declared data integrity invariant was violated.
-- A metadata-only investigation must not report data integrity as validated.
-- If the investigation has no approved independent record-level evidence, data integrity remains unassessed. The report must make this limit clear.
-- A failure in one scope must not be silently re-labelled as a failure in the other scope.
+The current CLI schema and exit codes are documented in [CLI reference](cli.md) and [report schema v5](report-v5.schema.json). The report does not make the internal Java model a public service API.
 
-The exact result schema for carrying both scopes will be defined before the external report/API contract is approved.
+### 6.2 Implemented decision precedence
 
-### 6.2 Approved decision record
+The current `VerdictEngine` implements these rules:
 
-| ID | Decision | Approved resolution |
+| Scope | Condition | Result |
 |---|---|---|
-| `DEC-01_ERROR_VS_INCONCLUSIVE_PRECEDENCE` | Required checks include both `ERROR` and `INCONCLUSIVE` or `NOT_RUN` | Preserve every check result. Return `VALIDATION_ERROR` as the overall verdict when a required check has `ERROR`; retain all inconclusive and not-run results as visible check-level findings. If there is no required error but at least one required check is inconclusive or not run, return `INCONCLUSIVE`. |
-| `DEC-02_EMPTY_CHECK_LIST` | The engine receives no checks | Return `INCONCLUSIVE`. An empty check list must never produce a positive verdict. |
-| `DEC-03_SEPARATE_VALIDATION_SCOPES` | Whether a positive recovery verdict requires an integrity-proof check | Use separate metadata recovery and data integrity scopes. Metadata recovery may be validated without claiming data integrity. Data integrity must remain unassessed unless independent record-level evidence is evaluated. |
+| Recovery | Any recovery-proof check has `VIOLATION_PROVEN` | `RECOVERY_FAILURE` |
+| Recovery | No proven failure; any required recovery check has `ERROR` | `VALIDATION_ERROR` |
+| Recovery | No proven failure or required error; any required recovery check has `INCONCLUSIVE` or `NOT_RUN` | `INCONCLUSIVE` |
+| Recovery | No required recovery-proof check is supplied | `INCONCLUSIVE` |
+| Recovery | Required evidence is usable and a required recovery-proof check is `NOT_OBSERVED` | `RECOVERY_NOT_OBSERVED` |
+| Recovery | All required recovery checks pass and a required recovery-proof check is supplied | `RECOVERY_VALIDATED` |
+| Data integrity | Any integrity-proof check has `VIOLATION_PROVEN` | `DATA_INTEGRITY_FAILURE` |
+| Data integrity | No required integrity-proof check is supplied | `NOT_ASSESSED` |
+| Data integrity | No proven violation; a required integrity check has `ERROR` | `VALIDATION_ERROR` |
+| Data integrity | No proven violation or required error; a required integrity check has `INCONCLUSIVE` or `NOT_RUN` | `INCONCLUSIVE` |
+| Data integrity | All required integrity checks pass | `DATA_INTEGRITY_VALIDATED` |
 
-These decisions are implemented in the current `VerdictEngine`. The engine has no runtime `OpenDecisionException` guards for them. The tests and decision table must remain aligned with this behaviour.
+Check IDs must be unique. Required recovery checks are evidence gates and recovery-proof checks. Required integrity checks are integrity-proof checks. Optional advisory results do not block a positive verdict. A proven violation from a proof check is not ignored because the check is optional.
 
-No downstream component may interpret `RECOVERY_VALIDATED` as proof of record integrity.
+The engine preserves all check results, evidence references, and limitations. It does not infer that record integrity follows from metadata recovery.
 
 ## 7. Required properties of check evaluators
 
@@ -194,12 +215,14 @@ The Lab records repeated or conflicting producer outcome events as contradictory
 | Capability | Status |
 |---|---|
 | Immutable check input model | Implemented |
-| Pure verdict decision function | Implemented |
-| Separate recovery and data-integrity verdict scopes | Implemented |
+| Pure, deterministic verdict decision function | Implemented |
+| Separate recovery and data-integrity verdicts | Implemented |
 | Check-level evidence references and limitations | Implemented |
 | Metadata evidence evaluators | Implemented |
 | External record-integrity evidence loader and evaluator | Implemented |
-| `RECOVERY_FAILURE` verdict selection from a proven recovery check | Implemented |
-| Public API and production validation profile | Not finalized |
+| JSON report schema v5 and CLI exit-code contract | Implemented |
+| Stable public service API and production validation profile | Not defined |
 
-A metadata recovery verdict does not prove record integrity. The record-integrity evaluator accepts a separate evidence bundle. It returns an inconclusive check when producer outcomes are unknown or readback coverage is incomplete. A complete metadata capture with no observed broker return, leader transition, or replica return to ISR reports `RECOVERY_NOT_OBSERVED`; an incomplete capture remains `INCONCLUSIVE`.
+A metadata recovery verdict does not prove record integrity. The record-integrity evaluator accepts a separate evidence bundle. It returns an inconclusive check when producer outcomes are unknown or readback coverage is incomplete. A complete capture with no observed recovery transition can report `RECOVERY_NOT_OBSERVED`; an incomplete capture remains `INCONCLUSIVE`.
+
+See [Final Experiment Report](final-report.md) for the tested scenario scope and limitations.
