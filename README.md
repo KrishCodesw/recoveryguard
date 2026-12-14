@@ -32,15 +32,18 @@ See [Final Experiment Report](docs/final-report.md) for topology, repetitions, e
 
 ## Capabilities implemented
 
-- Collect cluster, topic, partition, leader, replica, ISR, topic configuration, and broker rack metadata through Kafka Admin APIs.
-- Persist partition ELR and last-known ELR candidate IDs, plus Kafka supported/finalized feature levels and finalized feature epoch from `DescribeFeatures`.
-- Record feature metadata as collected, unavailable, or error. A missing ELR entry is not treated as proof that ELR is disabled.
-- Compare metadata snapshots and detect broker membership, leader, and ISR changes.
+- Collect cluster identity, brokers, rack labels, topics, partitions, leaders, replicas, ISR and topic configuration through Kafka Admin APIs.
+- Collect partition ELR and last-known ELR candidate IDs when Kafka returns them.
+- Collect broker-supported and cluster-finalized feature ranges through `DescribeFeatures`.
+- Collect KRaft quorum leader, epoch, voters, observers, high watermark, replica offsets and lag through `describeMetadataQuorum`.
+- Record poll attempts, per-source collection status, request timing and observation-gap findings.
+- Detect classified broker, leader, ISR, and quorum leader/voter changes. Preserve unclassified metadata changes as evidence.
 - Reconstruct a deterministic timeline without claiming unobserved causality.
-- Persist investigations, observations, and timeline entries in SQLite.
-- Verify stored evidence hashes.
-- Generate a JSON report from a bounded capture.
-- Evaluate supplied check results through a pure Java VerdictEngine.
+- Persist investigations, snapshots, poll evidence and timeline entries in SQLite schema v4.
+- Verify stored evidence hashes. These checks do not prove source authenticity.
+- Generate a version 5 JSON report from a bounded capture.
+- Evaluate a separate expected-write/readback evidence bundle through `RecordIntegrityEvidenceEvaluator`. Product does not read Kafka records.
+- Evaluate immutable check results through the pure Java `VerdictEngine`. Keep recovery and data-integrity verdicts separate.
 
 ## Safety and evidence boundaries
 
