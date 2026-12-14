@@ -25,7 +25,7 @@ This report separates Lab acceptance from Product integration. A Lab pass does n
 
 The P13 workflow is [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). It checks out Product at test head `2b234e724a4caadcf9fbf9970f5b5fd10c317717` and Lab at the pinned commit above. The RG-02 job passed its three repetitions and preserved the Product and Lab evidence in [artifact 16757653310](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
 
-The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. Its result must be read from the run page. A cancelled or in-progress attempt is not a pass. The retained observer evidence is in [artifact 16767946153](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The post-merge three-broker Observer check is [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581).
+The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progress at this review in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). A cancelled or in-progress attempt is not a pass. The retained observer evidence is in [artifact 16767946153](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The post-merge three-broker Observer check is [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581). Its retry was cancelled before the Observer step completed. Evidence upload did complete and retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198). This artifact does not prove the scenario assertions passed.
 
 ## RG-00 — Abrupt partition-leader failure
 
