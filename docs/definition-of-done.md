@@ -240,7 +240,7 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [ ] CI runs dependency and static security checks.
 - [ ] Workflow actions and external dependencies are pinned or controlled.
 - [ ] Workflow timeouts and concurrency rules prevent stale or conflicting runs.
-- [x] The compatibility matrix names the exact Product test head and Lab commit used. See [compatibility matrix](../docs/compatibility.md) and [P13 integration run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
+- [x] The compatibility matrix names the exact Product test head and Lab commit used. See [compatibility matrix](compatibility.md) and [P13 integration run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
 
 ## 12. Packaging, deployment, and operations
 
@@ -266,15 +266,15 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 ## 13. Documentation and project governance
 
-- [x] Product architecture matches the code. See [Product architecture](../docs/architecture.md) and the Product implementation at [main commit 05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a).
+- [x] Product architecture matches the code. See [Product architecture](architecture.md) and the Product implementation at [main commit 05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a).
 - [ ] Lab architecture matches the actual Compose and external profiles.
 - [ ] Scenario specification matches the current scripts and workflows.
 - [ ] Validation contract, decision table, code, and tests agree.
-- [x] Compatibility claims have integration evidence for the exact tested cases. Untested cases remain excluded. See [compatibility matrix](../docs/compatibility.md).
-- [x] Current implementation is separate from target architecture. See [Product architecture, Section 11](../docs/architecture.md#11-target-architecture--not-implemented).
+- [x] Compatibility claims have integration evidence for the exact tested cases. Untested cases remain excluded. See [compatibility matrix](compatibility.md).
+- [x] Current implementation is separate from target architecture. See [Product architecture, Section 11](architecture.md#11-target-architecture--not-implemented).
 - [ ] Every incomplete requirement is marked OPEN or BLOCKED with a reason and owner.
 - [ ] No document describes a simulation as a real failure-domain test.
-- [x] No document calls the project production-ready before Level B passes. See [README](../README.md), [architecture](../docs/architecture.md), and [final report](final-report.md).
+- [x] No document calls the project production-ready before Level B passes. See [README](../README.md), [architecture](architecture.md), and [final report](final-report.md).
 - [ ] Contribution guidance matches the active project-owner workflow.
 
 **Change-control rule:** All changes must use a short-lived branch and a pull request. Direct commits to `main` are not permitted.
@@ -302,7 +302,7 @@ Current source revisions:
 - [x] Historical Product/Lab integrations passed five RG-06 evaluations in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and five RG-08 comparisons in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604).
 - [ ] A stable public service API is not defined. The version 5 JSON report is a CLI contract, not a public API.
 - [ ] RG-04 and RG-05 do not have accepted three-run Lab evidence. Implementation and a preflight do not count as accepted scenario runs.
-- [ ] Detailed compatibility is limited to the exact Kafka 4.4.0, JDK 17, and Docker Compose profiles in [docs/compatibility.md](../docs/compatibility.md).
+- [ ] Detailed compatibility is limited to the exact Kafka 4.4.0, JDK 17, and Docker Compose profiles in [docs/compatibility.md](compatibility.md).
 - [ ] Level B security, deployment, support, and operating controls remain open.
 
 ### Lab repository
@@ -322,7 +322,7 @@ Current source revisions:
 
 Level A is **not signed off**. The top-level requirements for current Product integration and all required repetitions remain open. RG-04 and RG-05 are executable in the current Lab profile and therefore remain Level A acceptance gates. They must not be moved to Level B or described as external-infrastructure exclusions.
 
-The [Final Experiment Report](../docs/final-report.md) gives the objective, topology, repetitions, result, evidence, claim limits, and built-versus-target architecture for each scenario.
+The [Final Experiment Report](final-report.md) gives the objective, topology, repetitions, result, evidence, claim limits, and built-versus-target architecture for each scenario.
 
 ## 15. Final acceptance campaign
 
