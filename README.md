@@ -67,9 +67,14 @@ flowchart TD
     R --> V[VerdictEngine prototype]
 
     L[Independent RecoveryGuard Lab] --> F[Controlled failure injection]
-    L --> G[Ground-truth ledger]
-    G --> Q[Record verifier]
-    Q --> X[Independent experiment result]
+    L --> G[Ground-truth ledger and readback]
+    G --> X[External record-evidence bundle]
+    R --> V[RecoveryEvidenceEvaluator]
+    X --> I[RecordIntegrityEvidenceEvaluator]
+    V --> C[Metadata check results]
+    I --> C
+    C --> E[Pure VerdictEngine]
+    E --> Z[Separate recovery and integrity verdicts]
 ```
 
 The Lab is a separate test system. The product does not import or depend on Lab code, packages, images, or build artifacts.
