@@ -92,7 +92,7 @@ Do not put credentials, record payloads, customer secrets, or other sensitive da
 | Outcome | Use |
 |---|---|
 | `PASS` | The check has sufficient evidence and its stated condition is satisfied |
-| `VIOLATION_PROVEN` | An `INTEGRITY_PROOF` check has evidence that proves its declared integrity invariant was violated |
+| `VIOLATION_PROVEN` | A proof check has evidence that proves its declared invariant was violated. For an `INTEGRITY_PROOF` check, this is a record-integrity invariant. For a `RECOVERY_PROOF` check, this is a metadata-recovery invariant. |
 | `INCONCLUSIVE` | Evidence is missing, incomplete, stale, or conflicting; the condition cannot be decided |
 | `ERROR` | The check could not execute because of an execution or dependency error |
 | `NOT_RUN` | The check was not executed |
@@ -100,13 +100,11 @@ Do not put credentials, record payloads, customer secrets, or other sensitive da
 
 A metadata check must not return `VIOLATION_PROVEN` for record loss or acknowledged-write loss. Metadata alone cannot prove those claims.
 
-The check outcome model and the overall verdict model are separate contracts. `VIOLATION_PROVEN` remains limited to an integrity-proof check. Do not use it as a substitute for a failed recovery-state check.
+The check outcome model and the overall verdict model are separate contracts. A `RECOVERY_PROOF` check may return `VIOLATION_PROVEN` only when the supplied metadata evidence proves the recovery invariant defined by that check and includes an evidence reference. The current `VerdictEngine` maps a proven recovery-proof violation to `RECOVERY_FAILURE`. An `INTEGRITY_PROOF` violation maps separately to `DATA_INTEGRITY_FAILURE`. Do not use a metadata check to prove record loss.
 
-The approved verdict model includes a separate `RECOVERY_FAILURE` verdict. The evidence conditions that prove a recovery failure, and the check-level representation required to support that verdict, must be specified before the corresponding evaluator is implemented.
+## 5. Selected internal check IDs
 
-## 5. Candidate check catalogue
-
-The following check IDs are implemented in the current internal validation profile. These IDs and their semantics are controlled contracts. They are not yet a stable public API.
+The following table lists selected check IDs from the current internal validation profile. The table is not the full set of emitted check IDs. These IDs and their semantics are controlled internal contracts; they are not a stable public service API.
 
 | Candidate ID | Kind | Proposed condition | Evidence required | Failure interpretation |
 |---|---|---|---|---|
