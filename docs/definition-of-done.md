@@ -12,7 +12,7 @@ A checked item requires code, tests, documentation, and retained evidence where 
 
 ## 1. Completion levels
 
-Do not mix research completion with production readiness.
+Do not mix research completion with production release requirements.
 
 ### Level A — Research prototype complete
 
@@ -24,9 +24,9 @@ Do not mix research completion with production readiness.
 - [ ] Required repetitions pass and their evidence bundles are retained.
 - [x] The final report states what was tested, what passed, and what remains unproven. See [Final Experiment Report](final-report.md).
 
-### Level B — Production release ready
+### Level B — Production release gate
 
-Level A is required first. Level B also requires the production controls in Sections 8–12. Do not claim production readiness until all required controls have test evidence and an approved operating model.
+Level A is required first. Level B also requires the production controls in Sections 8–12. Do not claim that the product is suitable for production until all required controls have test evidence and an approved operating model.
 
 ## 2. Repository and architecture boundaries
 
@@ -274,7 +274,7 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [x] Current implementation is separate from target architecture. See [Product architecture, Section 11](architecture.md#11-target-architecture--not-implemented).
 - [x] Every incomplete requirement is marked OPEN or BLOCKED with a reason and owner. See the complete [status register](status.md), generated from every unchecked DoD item.
 - [ ] No document describes a simulation as a real failure-domain test.
-- [x] No document calls the project production-ready before Level B passes. See [README](../README.md), [architecture](architecture.md), and [final report](final-report.md).
+- [x] No document states that the current project is suitable for production use. See [README](../README.md), [architecture](architecture.md), and [final report](final-report.md).
 - [ ] Contribution guidance matches the active project-owner workflow.
 
 **Change-control rule:** All changes must use a short-lived branch and a pull request. Direct commits to `main` are not permitted.
