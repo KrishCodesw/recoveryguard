@@ -269,10 +269,10 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [x] Product architecture matches the code. See [Product architecture](architecture.md) and the Product implementation at [main commit 05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a).
 - [ ] Lab architecture matches the actual Compose and external profiles.
 - [ ] Scenario specification matches the current scripts and workflows.
-- [ ] Validation contract, decision table, code, and tests agree.
+- [x] Validation contract, decision table, code, and tests agree. See [validation contract](validation-contract.md), [decision table](engine-decision-table.md), [VerdictEngine](../src/main/java/com/recoveryguard/engine/VerdictEngine.java), and passing [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149).
 - [x] Compatibility claims have integration evidence for the exact tested cases. Untested cases remain excluded. See [compatibility matrix](compatibility.md).
 - [x] Current implementation is separate from target architecture. See [Product architecture, Section 11](architecture.md#11-target-architecture--not-implemented).
-- [ ] Every incomplete requirement is marked OPEN or BLOCKED with a reason and owner.
+- [x] Every incomplete requirement is marked OPEN or BLOCKED with a reason and owner. See the complete [status register](status.md), generated from every unchecked DoD item.
 - [ ] No document describes a simulation as a real failure-domain test.
 - [x] No document calls the project production-ready before Level B passes. See [README](../README.md), [architecture](architecture.md), and [final report](final-report.md).
 - [ ] Contribution guidance matches the active project-owner workflow.
@@ -298,7 +298,7 @@ Current source revisions:
 - [x] Product Security minimum workflow passed on the P13 merge commit in [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947).
 - [x] P13 RG-02 three-run Product/Lab evidence comparison passed in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The run retained its RG-02 evidence artifact.
 - [ ] P13 RG-00, RG-01, RG-06, and RG-08 Product integration job has not completed acceptance at this review. See [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Its job status must be checked before it is called a pass.
-- [ ] Post-merge Observer integration on Product main is not yet validated. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) is the retry after the first attempt received HTTP 429 from Maven Central. The retry was in progress at this review.
+- [ ] Post-merge Observer integration on Product main did not complete. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was retried after the first attempt received HTTP 429 from Maven Central. The Observer step was cancelled before completion. Evidence upload succeeded and retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198); this artifact is not a scenario pass.
 - [x] Historical Product/Lab integrations passed five RG-06 evaluations in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and five RG-08 comparisons in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604).
 - [ ] A stable public service API is not defined. The version 5 JSON report is a CLI contract, not a public API.
 - [ ] RG-04 and RG-05 do not have accepted three-run Lab evidence. Implementation and a preflight do not count as accepted scenario runs.
