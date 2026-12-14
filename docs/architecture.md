@@ -1,182 +1,179 @@
 # RecoveryGuard Product Architecture
 
 **Document type:** Product architecture  
-**Status:** Current implementation and target direction are separated  
-**Last reviewed:** 2026-11-28
+**Status:** Current code and target direction are separate  
+**Last reviewed:** 2026-12-14  
+**Implementation baseline:** Product main commit [05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a)
 
 ## 1. Purpose
 
-RecoveryGuard collects and validates evidence about Kafka recovery.
+RecoveryGuard collects Kafka metadata around a recovery event. It stores the observations, builds a timeline of changes, and evaluates evidence against explicit checks.
 
-Kafka may restore partition availability after a broker failure. This does not prove that all acknowledged writes remain available or that an application preserved its business invariants.
+Kafka service recovery does not prove that acknowledged writes remain available. RecoveryGuard keeps metadata recovery and record integrity in separate validation scopes.
 
-RecoveryGuard provides an evidence-based assessment for a defined scope. It complements Kafka operations, monitoring, balancing tools, and incident runbooks. It does not replace them and does not execute recovery actions.
+RecoveryGuard is a read-only research prototype. It does not select or execute Kafka recovery actions. It is not approved for production use.
 
 ## 2. Architecture principles
 
-1. **Read-only observation.** The Observer uses Kafka Admin APIs only.
-2. **External evidence storage.** Evidence is stored outside the Kafka cluster under investigation.
-3. **Evidence before verdict.** Every result must identify its checks and supporting evidence.
-4. **No unsupported inference.** Metadata is not proof of record integrity or business correctness.
-5. **Independent ground truth.** Lab verification does not use product verdict code as its oracle.
-6. **Deterministic evaluation.** VerdictEngine is a pure function of explicit inputs.
-7. **Visible uncertainty.** Missing, partial, stale, or unordered evidence remains visible.
-8. **Repository separation.** Product code does not import or depend on Lab code.
+1. **Read-only observation.** The Observer uses Kafka Admin APIs. It does not consume or produce records.
+2. **Evidence before verdict.** Each check has an outcome, evidence references, and limitations.
+3. **Separate proof scopes.** Metadata recovery and record integrity have separate verdicts.
+4. **Independent ground truth.** The Lab owns workload generation, fault injection, the acknowledgement ledger, readback, and record verification.
+5. **No unsupported inference.** A missing observation does not prove that an event did not occur.
+6. **Visible uncertainty.** Missing, partial, stale, conflicting, or unordered evidence remains visible.
+7. **Deterministic decision.** VerdictEngine is a pure function of immutable check results.
+8. **Repository separation.** Product does not import or depend on Lab code, images, or build outputs.
 
 ## 3. System context
 
 ```mermaid
-flowchart LR
-    K[Kafka cluster] -->|Kafka Admin API| O[Observer]
-    O --> S[Metadata snapshots]
-    S --> D[Change detection]
-    D --> T[Timeline reconstruction]
-    T --> P[(SQLite evidence store)]
-    P --> H[Hash verification]
-    H --> R[JSON evidence report]
-    R --> V[VerdictEngine]
-
-    L[RecoveryGuard Lab] --> F[Failure injection]
-    L --> G[Independent ground truth]
-    G --> Q[Record verifier]
-    Q --> C[Experiment comparison]
-    R --> C
+flowchart TD
+    K[Kafka cluster] -->|Read-only Admin API| O[Product Observer]
+    O --> S[Metadata snapshots and poll attempts]
+    S --> D[Change detection and timeline]
+    D --> P[(SQLite evidence store)]
+    P --> H[Stored-evidence hash checks]
+    H --> M[Metadata evidence model]
+    L[Separate RecoveryGuard Lab] --> W[Workload and controlled failures]
+    W --> G[Independent producer ledger and readback]
+    G --> X[Record evidence bundle]
+    M --> E[Recovery evidence evaluator]
+    X --> I[Record-integrity evidence evaluator]
+    E --> C[Immutable check results]
+    I --> C
+    C --> V[Pure VerdictEngine]
+    V --> R[Version 5 JSON report]
 ```
 
-The Lab path is independent. It supports controlled tests and does not run as part of the product.
+The Lab is an independent test system. Product accepts a supplied record-evidence bundle; Product does not use Lab code as a runtime dependency and does not read Kafka records.
 
 ## 4. Current implementation
 
-| Component | Responsibility |
+| Component | Current responsibility |
 |---|---|
-| Observer command-line tools | Collect cluster, topic, partition, and configuration metadata |
-| `KafkaMetadataSnapshotCollector` | Collect cluster and partition metadata through Kafka Admin APIs |
-| `RecoveryChangeDetector` | Detect broker membership, leader, and ISR changes between snapshots |
-| `RecoveryTimelineReconstructor` | Build a deterministic timeline from ordered snapshots |
-| `SQLiteEvidenceStore` | Persist investigations, observations, and timeline entries |
-| `EvidenceJsonCodec` | Serialize evidence as JSON |
-| `RecoveryCaptureMain` | Run bounded capture, persistence, timeline reconstruction, hash checks, and report generation |
-| `VerdictEngine` | Evaluate supplied check results without Kafka, storage, clock, or network access |
+| Observer command-line entry points | Run bounded Kafka metadata collection and produce JSON reports |
+| `KafkaMetadataSnapshotCollector` | Collect cluster, broker, topic, partition, feature, and KRaft quorum metadata through Kafka Admin APIs |
+| `RecoveryChangeDetector` | Detect classified broker, leader, and ISR changes between observations |
+| `RecoveryTimelineReconstructor` | Build a deterministic timeline from observed snapshots and source results |
+| Poll-attempt and gap model | Record request attempts, source status, timing, and observation-gap findings |
+| `SQLiteEvidenceStore` | Persist investigations, snapshots, timeline entries, and poll evidence |
+| Evidence codec and report writer | Serialize evidence and emit report schema v5 |
+| `RecoveryEvidenceEvaluator` | Evaluate metadata evidence and produce immutable check results |
+| `RecordIntegrityEvidenceEvaluator` | Evaluate a separately supplied expected-write/readback evidence bundle |
+| `VerdictEngine` | Select separate recovery and data-integrity verdicts from check results |
 
-The current implementation is a local Java application with command-line entry points and SQLite persistence. It is not a distributed Site/Agent platform.
+The runtime is a local Java 17 CLI with SQLite persistence. It is not a distributed Agent platform or central service.
 
 ## 5. Current evidence flow
 
-1. The operator supplies Kafka bootstrap endpoints and optional client properties.
+1. The operator supplies bootstrap endpoints, bounded capture settings, and optional Kafka client properties.
 2. The Observer creates a Kafka Admin client.
-3. It collects a bounded sequence of metadata snapshots.
-4. The change detector compares adjacent snapshots.
-5. The timeline reconstructor records snapshots and detected changes.
-6. SQLite stores observations and timeline entries.
-7. The implementation verifies stored evidence hashes.
-8. The capture command completes the investigation and emits a JSON report.
+3. The collector issues read-only metadata requests and records their result and timing.
+4. The collector maps returned cluster, broker, partition, feature, and quorum values into immutable evidence objects.
+5. The change detector and timeline reconstructor compare the ordered observations.
+6. SQLite stores the investigation, observations, timeline, and poll evidence.
+7. The capture path checks stored evidence hashes and evaluates metadata checks.
+8. When a separate record-evidence bundle is supplied, Product validates its identity and scope and evaluates it independently.
+9. VerdictEngine selects the recovery and data-integrity verdicts.
+10. The command writes a version 5 JSON report and returns its declared exit code.
 
-Snapshots use multiple Admin API requests. They are not atomic cluster-wide transactions. A transition can occur between polls and remain unobserved. The timeline records observed order; it does not infer unobserved intermediate states or causality.
+The collector and evaluator do not share responsibilities. VerdictEngine receives check results; it does not connect to Kafka, read files, access SQLite, inspect a clock, or use the network.
 
 ## 6. Kafka API and safety boundary
 
-Current Observer commands use Kafka Admin APIs to describe cluster metadata, list and describe topics and partitions, describe topic configuration, and collect metadata snapshots.
+The Observer uses this read-only Kafka Admin API allowlist:
+
+| Admin API method | Purpose |
+|---|---|
+| `describeCluster` | Cluster ID and broker metadata |
+| `listTopics` | Topic names |
+| `describeTopics` | Topic and partition metadata |
+| `describeConfigs` | Topic configuration metadata |
+| `describeFeatures` | Broker-supported and cluster-finalized feature metadata |
+| `describeMetadataQuorum` | KRaft quorum metadata |
+| `close` | Release the Admin client |
+
+An automated test checks direct calls on Kafka `Admin` variables against this allowlist. A negative test checks that a mutating call such as `deleteTopics` is rejected. See [Observer operations and safety](observer.md#91-automated-admin-api-allowlist).
 
 The Observer must not:
 
-- create a Kafka Consumer;
-- subscribe to or assign partitions to a consumer;
-- poll topic records;
-- join a consumer group;
-- commit offsets;
+- create a Kafka Consumer, subscribe, assign partitions, or poll records;
+- join a consumer group or commit offsets;
 - produce records;
 - create or delete topics;
-- alter topic or broker configuration;
+- change topic or broker configuration;
 - change partition assignments; or
 - trigger leader election or recovery.
 
-A bootstrap endpoint being reachable does not prove that all advertised broker endpoints are reachable. The deployment must permit access to the endpoints returned by Kafka metadata.
+A reachable bootstrap endpoint does not prove that every advertised broker endpoint is reachable. The client network must permit access to the broker endpoints returned by metadata.
 
-Every new Admin API operation requires a review of its purpose, Kafka permissions, request cost, timeout, and failure behaviour.
+## 7. Current evidence model
 
-## 7. Evidence model
+The current collector can record:
 
-Current metadata evidence includes:
+- Kafka cluster ID, observation time, and source collection results;
+- broker IDs and broker rack labels returned by Kafka;
+- topic names and topic configuration values;
+- partition leaders, assigned replicas, and ISR membership;
+- partition ELR and last-known ELR candidate IDs when returned;
+- broker-supported and cluster-finalized Kafka feature ranges, source broker ID, and finalized feature epoch;
+- KRaft quorum leader, epoch, voters, observers, high watermark, and replica offsets/lag where returned; and
+- poll attempts, request timing, source status, and observation-gap findings.
 
-- Kafka cluster ID and observation timestamp;
-- broker IDs returned by Kafka;
-- topic and partition identity;
-- partition leader IDs;
-- assigned replica broker IDs; and
-- ISR broker IDs.
+A field that is absent or unavailable remains unavailable. A missing ELR value is not proof that ELR is disabled. Broker membership in a metadata response is not a direct process-health check.
 
-Current detected signals are:
+Metadata cannot prove record payload integrity, acknowledged-write durability, transaction correctness, or application business invariants. Those claims require a separate expected-write source and independent readback evidence.
 
-- `BROKER_UNAVAILABLE`;
-- `BROKER_AVAILABLE`;
-- `LEADER_CHANGED`; and
-- `ISR_CHANGED`.
+## 8. Persistence and evidence integrity
 
-Broker membership in metadata is not a direct process-health check. The current product evidence does not contain Kafka record payloads or the independent application acknowledgement ledger. It cannot prove acknowledged-write preservation.
+The Product uses SQLite. The current persisted model includes schema version 4 evidence fields for extended metadata and poll evidence. The command emits a version 5 JSON report.
 
-## 8. Persistence and integrity
+Stored SHA-256 checks compare stored data with its stored hash. They can detect a changed payload when the stored hash remains unchanged. They do not authenticate the source or protect against an actor who can rewrite both the data and its hash.
 
-The current persistence implementation uses SQLite:
+The database is local to the CLI process and its configured file path. It is not a distributed evidence service. Operators must protect the database, WAL/SHM sidecars, reports, and backups with restrictive file permissions.
 
-| Table | Responsibility |
-|---|---|
-| `investigations` | Investigation identity, cluster identity, lifecycle, timestamps, and version data |
-| `observations` | Metadata snapshots in collection order |
-| `timeline_entries` | Reconstructed entries linked to source observations |
+## 9. Validation and verdict model
 
-Evidence rows are append-only through database triggers. SHA-256 checks detect changes when the stored hash is not also changed. They do not prove source authenticity or protect against an actor who can rewrite both data and hashes.
+Metadata evaluation and record-integrity evaluation are separate:
 
-The current implementation targets one application process per SQLite database file. It is not a distributed storage service.
+- `RecoveryEvidenceEvaluator` evaluates capture completion, cluster identity, observation coverage, unclassified changes, final leader state, and observed recovery transitions.
+- `RecordIntegrityEvidenceEvaluator` evaluates a separately supplied evidence bundle. Product checks run identity, cluster identity, completeness, source separation, topic scope, producer outcomes, readback coverage, payload, and location evidence according to the current bundle contract.
+- `VerdictEngine` evaluates immutable check results and returns a recovery verdict and a separate data-integrity verdict.
 
-## 9. Verdict evaluation
+Recovery verdicts are `RECOVERY_VALIDATED`, `RECOVERY_FAILURE`, `RECOVERY_NOT_OBSERVED`, `INCONCLUSIVE`, and `VALIDATION_ERROR`.
 
-The repository contains a pure Java VerdictEngine prototype. Current enum values are:
+Data-integrity verdicts are `NOT_ASSESSED`, `DATA_INTEGRITY_VALIDATED`, `DATA_INTEGRITY_FAILURE`, `INCONCLUSIVE`, and `VALIDATION_ERROR`.
 
-- `RECOVERY_VALIDATED`
-- `DATA_INTEGRITY_FAILURE`
-- `INCONCLUSIVE`
-- `VALIDATION_ERROR`
+A `RECOVERY_VALIDATED` result does not prove record integrity. An unknown producer outcome remains inconclusive. The current CLI contract is the version 5 report and exit-code contract; it is not a public service API. See [Validation Contract](validation-contract.md), [Verdict Engine Decision Table](engine-decision-table.md), and [CLI reference](cli.md).
 
-Three decision rules remain open. The engine fails fast when an unresolved rule affects the result. See [Verdict Engine Decision Table](engine-decision-table.md).
+## 10. Observation and causality limits
 
-The current metadata capture command does not yet provide a complete recovery validation pipeline. The engine evaluates supplied check results; it does not independently collect or prove them.
+- A snapshot uses multiple Admin API requests. It is not an atomic cluster-wide transaction.
+- An event can start and end between observations.
+- A later healthy state does not prove that no transient failure occurred.
+- Timeline order is observed order, not proof of causal order.
+- A missing broker from a metadata response does not prove that its process is stopped.
+- A successful capture does not mean Kafka is healthy. The report keeps Observer health separate from Kafka health; Kafka health remains `NOT_ASSESSED`.
+- A complete capture with no observed recovery transition can return `RECOVERY_NOT_OBSERVED`. This means no transition was observed in the sampled evidence. It does not prove that no transition occurred.
 
-## 10. Target architecture — not implemented
+## 11. Target architecture — not implemented
 
-The longer-term product direction may include:
+The longer-term target may include:
 
-- a customer-side control and evidence service;
-- a local Agent for Kafka connectivity and evidence collection;
-- authenticated evidence transfer;
+- a customer-side control service and a local collection Agent;
+- authenticated evidence transfer and source provenance;
 - a relational evidence catalog and object storage;
 - scheduled collection and incident windows;
-- customer-defined application evidence contracts;
-- access control, audit records, retention controls, and deployment operations.
+- customer-approved application evidence contracts;
+- access control, audit, retention, and deletion controls; and
+- managed deployment and operating procedures.
 
-These are target capabilities. Do not describe them as current features until code, tests, operational procedures, and release criteria support them.
+These are target capabilities. They are not current Product features. Do not describe them as implemented until code, tests, and operating evidence exist.
 
-The first product release should remain a small, testable vertical slice. Do not split components into services without a demonstrated need.
+## 12. Release controls and compatibility limits
 
-## 11. Production-readiness requirements
+The current repository has CI, a pinned Product/Lab integration workflow, a Java 17 build, a Security minimum workflow, and a KRaft quorum integration workflow. These checks do not complete the remaining Level A scenario gates or the Level B release controls.
 
-Before production use, the product requires:
+Before any production use, the project still requires the approved security, deployment, compatibility, support, and operations controls in the Definition of Done. The current tested integration profile is Apache Kafka 4.4.0 with the recorded Docker Compose KRaft topologies and JDK 17. It does not establish support for other versions, distributions, security modes, or deployment topologies.
 
-- tested TLS and SASL configuration;
-- least-privilege Kafka permission documentation;
-- secure secret handling;
-- bounded requests, timeouts, and polling;
-- explicit partial-collection behaviour;
-- evidence encryption, retention, export, and deletion controls;
-- audit controls;
-- backup and restore procedures; and
-- a tested Kafka distribution and broker-version compatibility matrix.
-
-These are requirements, not claims that the current code already meets them.
-
-## 12. Compatibility and change control
-
-Kafka compatibility must be based on integration tests, not only on the Kafka client dependency version.
-
-For each supported target, record the distribution, broker version, client version, authentication mode, enabled Admin API operations, tested topology, and test result.
-
-Evidence schemas, verdict values, check semantics, and rule precedence are controlled product contracts. Change them through reviewed pull requests.
+See [Final Experiment Report](final-report.md) for scenario results and limitations, and [Status Register](status.md) for open requirements.
