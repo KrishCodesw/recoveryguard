@@ -9,7 +9,7 @@ This register is generated from the unchecked boxes in [Definition of Done](defi
 
 ## Current disposition
 
-<badge color="warning">Level A not signed off</badge>
+**Level A is not signed off.**
 
 P13 did not close every Level A acceptance gate. The pinned RG-02 Product/Lab job passed three comparisons. The P13 observer job for RG-00, RG-01, RG-06, and RG-08 was still running in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) at this review. The post-merge Observer retry was still running in [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581). Neither is a pass until the run concludes successfully.
 
