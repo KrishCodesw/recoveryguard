@@ -58,17 +58,36 @@ for attempt in $(seq 1 "$REPETITIONS"); do
     and ([.postRecoveryReadback.records[]] | length) == 32000
   ' "$evidence_bundle" >/dev/null
 
+  set +e
   java -jar "$PRODUCT_JAR" \
     --bootstrap-server "$BOOTSTRAP_SERVERS" \
     --observations 3 --interval-ms 100 \
     --database "$product_db" --report "$product_report" \
     --record-evidence "$evidence_bundle" --expected-run-id "$run_id"
+  cli_status=$?
+  set -e
 
-  jq -e '
+  # Exit 20 is valid only when the report proves completed, verified record
+  # integrity but leaves recovery inconclusive. Never ignore other exit codes.
+  case "$cli_status" in
+    0|20) ;;
+    *)
+      echo "Product CLI failed with unexpected exit code $cli_status" >&2
+      exit "$cli_status"
+      ;;
+  esac
+
+  jq -e --argjson cli_status "$cli_status" '
     .schemaVersion == 5
     and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
     and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
+    and .integrityVerdict == "DATA_INTEGRITY_VALIDATED"
+    and (
+      ($cli_status == 20 and .recoveryVerdict == "INCONCLUSIVE")
+      or
+      ($cli_status == 0 and .recoveryVerdict == "RECOVERY_VALIDATED")
+    )
     and ([.validation.checkEvaluations[] |
       select(.checkId == "RECORD_ACKNOWLEDGEMENTS_PRESERVED" and .outcome == "PASS")] | length) == 1
     and .recordsRead == false
