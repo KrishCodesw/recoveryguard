@@ -57,24 +57,20 @@ See [Final Experiment Report](docs/final-report.md) for topology, repetitions, e
 
 ```mermaid
 flowchart TD
-    K[Kafka cluster] -->|Kafka Admin API| O[RecoveryGuard Observer]
-    O --> S[Metadata snapshots]
-    S --> D[Change detection]
-    D --> T[Recovery timeline]
-    T --> P[(SQLite evidence store)]
-    P --> H[Evidence hash verification]
-    H --> R[JSON evidence report]
-    R --> V[VerdictEngine prototype]
-
-    L[Independent RecoveryGuard Lab] --> F[Controlled failure injection]
-    L --> G[Ground-truth ledger and readback]
+    K[Kafka cluster] -->|Read-only Admin API| O[RecoveryGuard Observer]
+    O --> S[Metadata snapshots and poll evidence]
+    S --> D[Change detection and timeline]
+    D --> P[(SQLite evidence store)]
+    P --> H[Stored-evidence hash checks]
+    H --> M[Recovery evidence evaluator]
+    L[Independent RecoveryGuard Lab] --> F[Workload and controlled failures]
+    F --> G[Independent ledger and readback]
     G --> X[External record-evidence bundle]
-    R --> V[RecoveryEvidenceEvaluator]
-    X --> I[RecordIntegrityEvidenceEvaluator]
-    V --> C[Metadata check results]
+    X --> I[Record-integrity evidence evaluator]
+    M --> C[Immutable check results]
     I --> C
-    C --> E[Pure VerdictEngine]
-    E --> Z[Separate recovery and integrity verdicts]
+    C --> V[Pure VerdictEngine]
+    V --> R[Version 5 JSON report with separate verdicts]
 ```
 
 The Lab is a separate test system. The product does not import or depend on Lab code, packages, images, or build artifacts.
