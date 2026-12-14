@@ -194,11 +194,16 @@ The Maven test `ObserverAdminReadOnlyBoundaryTest` scans Observer production sou
 
 ## 12. Integration test
 
-Product CI runs Observer integration tests against a pinned Lab revision. The test checks bounded capture, SQLite persistence, hash verification, repeatability of stable metadata, and detection of controlled leader and follower failures. It evaluates independent record-integrity evidence exported by the Lab. Its RG-06 path runs five isolated acknowledgement-uncertainty repetitions and compares each Lab result with the Product verdict. Product must report metadata recovery separately from record integrity. An unknown producer outcome remains `INCONCLUSIVE`.
+Product CI tests bounded Observer capture against the pinned RecoveryGuard Lab. The integration path exercises metadata collection, SQLite persistence, stored-hash checks, leader and follower failures, independent record-evidence evaluation, acknowledgement uncertainty, and observation gaps.
 
-The Lab is a test fixture, not a product runtime dependency.
+The P13 workflow checks out Product commit [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717) and pinned Lab commit [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09). The P13 RG-02 job passed three separate Product/Lab comparisons in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The RG-00, RG-01, RG-06 and RG-08 job in that run was still in progress at the review. Do not report it as a pass until the run shows success and preserves its evidence artifact.
 
+The post-merge Observer integration on Product main is [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581). Its first attempt received HTTP 429 from Maven Central. Its retry was cancelled before the Observer step completed. The run uploaded [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198), but the artifact does not prove scenario completion.
 
+The historical Product integration results include five RG-06 evaluations in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and five RG-08 comparisons in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604). These historical runs do not replace verification of the current P13 integration job.
+
+The Lab is a test fixture, not a Product runtime dependency. Product evaluates supplied record-evidence bundles. It does not read Kafka records.
+ 
 ## 13. Evidence file access controls
 
 The SQLite database, its `-wal`/`-shm` sidecars, and JSON reports contain sensitive operational metadata. Store them in owner-controlled directories. On POSIX systems, use `0700` for database/report directories and `0600` for database, sidecar, and report files; use equivalent restrictive ACLs on Windows. Grant access only to the RecoveryGuard service account and authorized investigators. Apply the same restrictions to backups and exports. Do not publish real evidence as CI artifacts; repository CI uses synthetic fixtures. These permissions are operator-enforced and are not automatically configured by the prototype.

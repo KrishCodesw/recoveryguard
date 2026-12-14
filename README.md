@@ -6,46 +6,44 @@ RecoveryGuard is a read-only system for collecting Kafka metadata around recover
 
 Kafka can restore service after a failure. Service restoration alone does not prove that acknowledged writes were preserved. RecoveryGuard is designed to make the available evidence, validation scope, and remaining uncertainty explicit.
 
-> **Development status (2026-12-10):** Active engineering prototype. Product `main` is `096d60d`. Maven CI passes 154 tests in [run 48487406846](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406846). P3, P4, and P5 are merged. Their post-merge Maven runs passed: [P3 run 48369296784](https://github.com/KrishCodesw/recoveryguard/actions/runs/48369296784), [P4 run 48406690015](https://github.com/KrishCodesw/recoveryguard/actions/runs/48406690015), and [P5 run 48487406846](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406846). The latest post-merge Observer integration run [48487406795](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406795) was cancelled. It is not a pass. The last retained passing Product integration runs [47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and [47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604) cover five RG-06 evaluations and five RG-08 comparisons. Lab RG-02 acceptance passed three clean repetitions; 96,000/96,000 confirmed writes were preserved. Product-side RG-02 comparison has not run. Product is not production ready. RG-03, RG-04, RG-05, RG-07, and RG-09 remain open or blocked. Security and release controls remain incomplete.
+> **Development status (2026-12-14):** Research prototype. Product main is [05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a). Product Maven CI [run 49321002149](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149), KRaft quorum integration [run 49321002306](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002306), and Security minimum [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947) passed on this commit. Post-merge Observer integration [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) did not complete. Its retry was cancelled during the Observer step after the first attempt received HTTP 429 from Maven Central; the run uploaded [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198), but it is not a scenario pass. P13 pinned Product/Lab integration [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) passed the RG-02 three-run Product comparison; its RG-00/RG-01/RG-06/RG-08 observer job was still running at this review. The pinned Lab revision is [599116f](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09). Lab acceptance is recorded for RG-00, RG-01, RG-02, RG-06, and RG-08. RG-04 has an implementation and three-run workflow but no accepted three-run result. RG-05 preflight passed, but its corrected three-run ELR recovery result is pending. RG-03, RG-07, and RG-09 are blocked by missing storage, independent failure-domain, and transactional test infrastructure. **Level A is not signed off.** See [Final Experiment Report](docs/final-report.md) and [Status Register](docs/status.md).
 
 
-##  Verified experiment milestone
+## Verified experiment milestone
 
-Lab and Product CI provide the following verified evidence as of 2026-12-10:
+The current report separates Lab scenario acceptance from Product validation. These results apply only to the recorded Kafka 4.4.0 Docker Compose KRaft profiles.
 
-| Scenario | Lab result | Product result |
+| Scenario | Lab evidence | Product evidence |
 |---|---|---|
-| RG-00 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; no reported mismatch | Controlled leader-failure observation and separate record-evidence evaluation passed |
-| RG-01 | 3 isolated runs; 30,000 confirmed writes and 30,000 preserved writes; ISR returned to 3 | Follower outage, ISR change, recovery, and independent record-evidence evaluation passed |
-| RG-06 | 5 isolated runs; each preserved one confirmed write and found one unknown outcome; Lab verdict `INCONCLUSIVE` | Product evaluated all 5 bundles and returned data-integrity `INCONCLUSIVE` for each |
-| RG-08 | 5 isolated runs; 75,000 confirmed writes and 75,000 preserved writes; the Lab monitor saw ISR 3→2→3 inside the observation gap | All 5 Product comparisons passed. Product saw no transition in the sparse samples, as expected |
-| RG-02 | 3 clean isolated runs; 96,000/96,000 confirmed writes preserved; active reassignment during second broker failure; target placement and throttle cleanup verified | Product-side comparison not run |
+| RG-00 | 3 repetitions; 30,000/30,000 confirmed writes preserved ([run 47515998490](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490)) | Historical Lab-backed Product run [47785940783](https://github.com/KrishCodesw/recoveryguard/actions/runs/47785940783); P13 current-code job pending in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
+| RG-01 | 3 repetitions; 30,000/30,000 confirmed writes preserved ([run 47515998505](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)) | Product follower-outage result [47756013708](https://github.com/KrishCodesw/recoveryguard/actions/runs/47756013708); P13 current-code job pending in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
+| RG-02 | 3 repetitions; 96,000/96,000 confirmed writes preserved ([run 47798412601](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47798412601)) | 3 Product evidence comparisons passed in [P13 run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
+| RG-06 | 5 repetitions; unknown outcome retained in each run ([run 47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)) | 5 Product evaluations passed in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475); P13 current-code job pending in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
+| RG-08 | 5 repetitions; 75,000/75,000 confirmed writes preserved ([run 47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838)) | 5 Product comparisons passed in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604); P13 current-code job pending in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
+| RG-03 | BLOCKED: separate data and metadata storage plus a controlled volume failure are not available | Not run |
+| RG-04 | OPEN: runner and three-run workflow exist; no accepted run is recorded | Not run |
+| RG-05 | OPEN: ELR preflight passed; corrected three-run election sequence is not yet accepted | Not run |
+| RG-07 | BLOCKED: no independent VM or cloud failure domains | Not run |
+| RG-09 | BLOCKED: no transactional workload or independent `read_committed` verifier | Not run |
 
-RG-00, RG-01, RG-06, and RG-08 use the three-node combined broker/controller KRaft profile with Apache Kafka 4.4.0. RG-02 uses a separate topology with three dedicated controllers and six broker-only nodes. Lab acceptance passed for the recorded P2 assertions. Product-side RG-02 comparison has not run. These results do not prove storage replacement, ELR-aware election, real availability-zone failure, or transaction recovery.
+RG-02 uses three dedicated controllers and six brokers. The other listed accepted Lab scenarios use the three-node combined KRaft profile. RG-04 and RG-05 are not closed by RG-02 evidence. Lab acceptance is not a Product release claim.
 
-Workflow records:
-- [Product Observer integration — 5 RG-06 and 5 RG-08 comparisons](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475)
-- [Product Maven CI — 154 tests on current main](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406846)
-- [Product P3 Maven CI — 120 tests](https://github.com/KrishCodesw/recoveryguard/actions/runs/48369296784)
-- [Product P4 Maven CI — 138 tests](https://github.com/KrishCodesw/recoveryguard/actions/runs/48406690015)
-- [Product Observer integration — latest main run cancelled, not a pass](https://github.com/KrishCodesw/recoveryguard/actions/runs/48487406795)
-- [Lab RG-02 acceptance — three repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47798412601)
-- [Lab RG-02 acceptance — second three-run set](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47628225997)
-- [Lab RG-00 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998490)
-- [Lab RG-01 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998505)
-- [Lab RG-06 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)
-- [Lab RG-08 repetitions](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47522454251)
+See [Final Experiment Report](docs/final-report.md) for topology, repetitions, evidence, claim limits, and the built-versus-target architecture. See [Kafka compatibility](docs/compatibility.md) for the tested runtime profile.
+
 ## Capabilities implemented
 
-- Collect cluster, topic, partition, leader, replica, ISR, topic configuration, and broker rack metadata through Kafka Admin APIs.
-- Persist partition ELR and last-known ELR candidate IDs, plus Kafka supported/finalized feature levels and finalized feature epoch from `DescribeFeatures`.
-- Record feature metadata as collected, unavailable, or error. A missing ELR entry is not treated as proof that ELR is disabled.
-- Compare metadata snapshots and detect broker membership, leader, and ISR changes.
+- Collect cluster identity, brokers, rack labels, topics, partitions, leaders, replicas, ISR and topic configuration through Kafka Admin APIs.
+- Collect partition ELR and last-known ELR candidate IDs when Kafka returns them.
+- Collect broker-supported and cluster-finalized feature ranges through `DescribeFeatures`.
+- Collect KRaft quorum leader, epoch, voters, observers, high watermark, replica offsets and lag through `describeMetadataQuorum`.
+- Record poll attempts, per-source collection status, request timing and observation-gap findings.
+- Detect classified broker, leader, ISR, and quorum leader/voter changes. Preserve unclassified metadata changes as evidence.
 - Reconstruct a deterministic timeline without claiming unobserved causality.
-- Persist investigations, observations, and timeline entries in SQLite.
-- Verify stored evidence hashes.
-- Generate a JSON report from a bounded capture.
-- Evaluate supplied check results through a pure Java VerdictEngine.
+- Persist investigations, snapshots, poll evidence and timeline entries in SQLite schema v4.
+- Verify stored evidence hashes. These checks do not prove source authenticity.
+- Generate a version 5 JSON report from a bounded capture.
+- Evaluate a separate expected-write/readback evidence bundle through `RecordIntegrityEvidenceEvaluator`. Product does not read Kafka records.
+- Evaluate immutable check results through the pure Java `VerdictEngine`. Keep recovery and data-integrity verdicts separate.
 
 ## Safety and evidence boundaries
 
@@ -62,19 +60,20 @@ Workflow records:
 
 ```mermaid
 flowchart TD
-    K[Kafka cluster] -->|Kafka Admin API| O[RecoveryGuard Observer]
-    O --> S[Metadata snapshots]
-    S --> D[Change detection]
-    D --> T[Recovery timeline]
-    T --> P[(SQLite evidence store)]
-    P --> H[Evidence hash verification]
-    H --> R[JSON evidence report]
-    R --> V[VerdictEngine prototype]
-
-    L[Independent RecoveryGuard Lab] --> F[Controlled failure injection]
-    L --> G[Ground-truth ledger]
-    G --> Q[Record verifier]
-    Q --> X[Independent experiment result]
+    K[Kafka cluster] -->|Read-only Admin API| O[RecoveryGuard Observer]
+    O --> S[Metadata snapshots and poll evidence]
+    S --> D[Change detection and timeline]
+    D --> P[(SQLite evidence store)]
+    P --> H[Stored-evidence hash checks]
+    H --> M[Recovery evidence evaluator]
+    L[Independent RecoveryGuard Lab] --> F[Workload and controlled failures]
+    F --> G[Independent ledger and readback]
+    G --> X[External record-evidence bundle]
+    X --> I[Record-integrity evidence evaluator]
+    M --> C[Immutable check results]
+    I --> C
+    C --> V[Pure VerdictEngine]
+    V --> R[Version 5 JSON report with separate verdicts]
 ```
 
 The Lab is a separate test system. The product does not import or depend on Lab code, packages, images, or build artifacts.

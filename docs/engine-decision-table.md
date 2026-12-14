@@ -1,7 +1,7 @@
 # Verdict Engine Decision Table
 
 **Component:** `VerdictEngine`  
-**Status:** Implemented internal decision model; public report/API contract is not final
+**Status:** Implemented internal decision model; the Product CLI report contract is schema v5. No public service API is defined.
 
 ## 1. Purpose
 
@@ -76,7 +76,7 @@ A proven violation from any proof check is not ignored only because that check i
 
 ## 7. Result contents
 
-The current `VerdictResult` contains:
+The current `VerdictResult` is serialized through the version 5 CLI report. It contains:
 
 - recovery verdict;
 - data-integrity verdict;
@@ -88,7 +88,7 @@ The current `VerdictResult` contains:
 - limitations; and
 - sorted check evaluations with exact evidence references.
 
-This remains an internal Java/report model. It is not a stable external API contract.
+This is the internal decision model used by the version 5 CLI report. The report schema defines the CLI output contract; it does not define a public service API.
 
 ## 8. RG-06 evidence semantics
 
@@ -130,4 +130,4 @@ Tests must cover:
 - mixed confirmed and unknown outcomes; and
 - evidence traceability.
 
-Verdict values, check semantics, evidence requirements, and rule precedence are controlled contracts. Changes require a reviewed pull request and explicit project-owner approval. Keep this document, `docs/validation-contract.md`, code, and tests aligned.
+Verdict values, check semantics, evidence requirements, and rule precedence are controlled contracts. Changes require a reviewed pull request and explicit project-owner approval. The current implementation is at Product main commit [05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a). Keep this document, `docs/validation-contract.md`, `docs/report-v5.schema.json`, code, and tests aligned. See [Final Experiment Report](final-report.md) for scenario scope and known limits.
