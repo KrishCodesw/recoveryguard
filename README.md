@@ -17,6 +17,55 @@ RecoveryGuard does **not** read Kafka records, join consumer groups, commit offs
 
 RecoveryGuard is paired with [**RecoveryGuard Lab**](https://github.com/KrishCodesw/recoveryguard-lab), an independent test environment that runs controlled Kafka failure experiments, maintains an independent acknowledgement ledger, and verifies records after recovery. The two repositories are deliberately separate: the Product never imports Lab code, and the Lab never uses Product verdicts as ground truth.
 
+## Evidence flow
+
+```
+Kafka cluster
+     |
+     | Read-only Admin API
+     v
+RecoveryGuard Observer
+     |
+     | Metadata snapshots + poll evidence
+     v
+Change detection + timeline reconstruction
+     |
+     v
+SQLite evidence store (schema v4)
+     |
+     | Stored-evidence hash checks
+     v
+Recovery evidence evaluator
+     |
+     | Immutable check results
+     v
+Pure VerdictEngine
+     |
+     | Separate recovery + data-integrity verdicts
+     v
+Version 5 JSON report
+```
+
+The Lab runs independently:
+
+```
+RecoveryGuard Lab
+     |
+     | Workload + controlled failures
+     v
+Independent ledger + readback
+     |
+     | External record-evidence bundle
+     v
+Record-integrity evaluator
+     |
+     | Immutable check results
+     v
+Pure VerdictEngine (shared decision input)
+```
+
+The Lab is a separate test system. The Product does not import or depend on Lab code, packages, images, or build artifacts.
+
 ## Core principles
 
 - **Read-only observation.** The Observer uses Kafka Admin APIs only. It never consumes records, joins consumer groups, commits offsets, produces records, or changes Kafka state.
@@ -25,28 +74,6 @@ RecoveryGuard is paired with [**RecoveryGuard Lab**](https://github.com/KrishCod
 - **Visible uncertainty.** Missing, partial, stale, or unordered evidence remains visible. Unknown producer outcomes are never converted into acknowledgements or rejections.
 - **Deterministic evaluation.** The verdict engine is a pure function of its inputs — no Kafka, storage, clock, or network access.
 - **Independent ground truth.** The Lab owns failure injection and record verification. Product verdicts are never used as Lab ground truth.
-
-## Architecture
-
-```mermaid
-flowchart TD
-    K[Kafka cluster] -->|Read-only Admin API| O[RecoveryGuard Observer]
-    O --> S[Metadata snapshots and poll evidence]
-    S --> D[Change detection and timeline]
-    D --> P[(SQLite evidence store)]
-    P --> H[Stored-evidence hash checks]
-    H --> M[Recovery evidence evaluator]
-    L[Independent RecoveryGuard Lab] --> F[Workload and controlled failures]
-    F --> G[Independent ledger and readback]
-    G --> X[External record-evidence bundle]
-    X --> I[Record-integrity evidence evaluator]
-    M --> C[Immutable check results]
-    I --> C
-    C --> V[Pure VerdictEngine]
-    V --> R[Version 5 JSON report with separate verdicts]
-```
-
-The Lab is a separate test system. The Product does not import or depend on Lab code, packages, images, or build artifacts.
 
 ## Capabilities
 
