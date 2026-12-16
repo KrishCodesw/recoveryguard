@@ -2,8 +2,8 @@
 
 **Document type:** Product architecture  
 **Status:** Current code and target direction are separate  
-**Last reviewed:** 2026-12-14  
-**Implementation baseline:** Product main commit [05760df](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a)
+**Last reviewed:** 2026-12-16  
+**Implementation baseline:** Product main commit [3a36eb3](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362)
 
 ## 1. Purpose
 
