@@ -52,7 +52,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes in one KRaft Compose cluster. The test stops a follower that is not the partition leader or active KRaft controller. The topic uses replication factor 3 and minimum ISR 2.
 
-**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Historical Product integration passed. The current P13 pinned observer job has one Product observation and is still in progress; it is not an accepted current-code result yet.
+**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Historical Product integration passed. The current P13 pinned observer job was cancelled; it is not an accepted current-code result.
 
 **Result:** Lab preserved 30,000 of 30,000 confirmed writes. All three verifier results passed. Product must observe broker unavailable/available signals and ISR change, then report `RECOVERY_VALIDATED` for the metadata observation. Product evaluates the independent record bundle in a separate capture. The Lab CI workload is 10,000 records; it is not a high-throughput benchmark.
 
