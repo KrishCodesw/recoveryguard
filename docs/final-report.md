@@ -33,7 +33,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes in one KRaft Compose cluster. The scenario uses a unique topic with replication factor 3.
 
-**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Historical Product integration passed. The current P13 pinned observer job has one Product observation and is still in progress; it is not an accepted current-code result yet.
+**Repetitions:** Lab: 3 isolated runs, 10,000 records per run. Historical Product integration passed. The current P13 pinned observer job was cancelled; it is not an accepted current-code result.
 
 **Result:** Lab preserved 30,000 of 30,000 confirmed writes. It reported no missing confirmed writes, payload mismatches, location mismatches, duplicate IDs, or unknown outcomes. The P13 Product assertion requires a completed capture, a detected leader change, and a recovery verdict of `RECOVERY_VALIDATED`. The Product also evaluates the separate Lab record bundle in a second capture.
 
@@ -135,7 +135,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 **Evidence:**
 - [ELR feasibility and current status](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/docs/rg-05-feasibility.md)
 - [Failed first recovery attempt 48965581657](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/48965581657)
-- [Corrected RG-05 runner](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/scripts/rg-05-elr-aware-recovery.sh)
+- [Corrected RG-05 runner](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/scripts/rg-05-elr-aware-recovery.sh)
 - [RG-05 three-run workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/.github/workflows/rg05-elr-recovery.yml)
 
 **What this proves:** Kafka 4.4.0 elected the observed ELR candidate after ISR reached zero. All replicas returned to ISR=3. The independent ledger verification passed in all three runs.
@@ -148,7 +148,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes, one topic per run, and Toxiproxy on the producer response path.
 
-**Repetitions:** Lab: 5 isolated repetitions. Historical Product integration passed five evaluations. The current P13 observer job plans five independent evidence-bundle evaluations and remains in progress.
+**Repetitions:** Lab: 5 isolated repetitions. Historical Product integration passed five evaluations. The current P13 observer job was cancelled before these five Product evidence-bundle evaluations completed.
 
 **Result:** Each Lab run had one confirmed write and one unknown producer outcome. All five confirmed writes were preserved. The verifier returned `INCONCLUSIVE` as expected. Product must return data-integrity `INCONCLUSIVE` for each bundle and keep the unknown outcome visible.
 
@@ -185,7 +185,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 
 **Topology:** Three Kafka 4.4.0 broker/controller nodes. Lab monitor interval: 100 ms. Product snapshot interval: 60 seconds.
 
-**Repetitions:** Lab: 5 isolated runs, 15,000 records per run. Historical Product integration passed five comparisons. The current P13 observer job plans five comparisons and remains in progress.
+**Repetitions:** Lab: 5 isolated runs, 15,000 records per run. Historical Product integration passed five comparisons. The current P13 observer job was cancelled before these five Product comparisons completed.
 
 **Result:** Lab observed ISR 3→2→3 in each run. It preserved 75,000 of 75,000 confirmed writes. The sparse Product endpoints were equal. Product must report `RECOVERY_NOT_OBSERVED`, not claim that no transient change occurred, and keep the observation-gap limitation visible.
 
