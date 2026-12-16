@@ -95,7 +95,7 @@ The Lab is a separate test system. The Product does not import or depend on Lab 
 > **Read-only Observer.** RecoveryGuard connects to Kafka as a metadata observer only. It does not create Kafka consumers, join consumer groups, read records, commit offsets, or produce records. It does not create or delete topics, alter configuration, change assignments, or trigger recovery. It does not install broker plugins and does not require customer application changes.
 
 - **Kafka metadata cannot prove record integrity, acknowledged-write durability, or application correctness.**
-- **ELR candidate and finalized feature metadata do not prove that a later leader election used an eligible candidate.** RG-05 still needs a controlled recovery experiment.
+- **ELR candidate and finalized feature metadata alone do not prove an election.** The Lab has now accepted RG-05 for a controlled network-isolation experiment. This does not prove broker-process, host, or storage failure.
 - **Broker rack labels do not prove independent physical or cloud failure domains.**
 - **Evidence hashes verify stored evidence against stored hashes. They do not prove source authenticity.**
 - **Record-level claims require independent evidence,** such as the Lab ground-truth ledger or a customer-approved application contract.
@@ -106,18 +106,18 @@ The table below separates Lab scenario acceptance from Product validation. Resul
 
 | Scenario | Lab evidence | Product evidence | Status |
 |---|---|---|---|
-| **RG-00** — Abrupt leader failure | 3 repetitions; 30,000/30,000 confirmed writes preserved | Historical Product run passed; current-code P13 job pending | Accepted (Lab) |
-| **RG-01** — Sustained load during follower recovery | 3 repetitions; 30,000/30,000 confirmed writes preserved | Product follower-outage result passed; P13 job pending | Accepted (Lab) |
+| **RG-00** — Abrupt leader failure | 3 Lab repetitions passed | P13 current-code Product job cancelled | Accepted (Lab) |
+| **RG-01** — Sustained load during follower recovery | 3 Lab repetitions passed | P13 current-code Product job cancelled | Accepted (Lab) |
 | **RG-02** — Throttled reassignment + second broker failure | 3 repetitions; 96,000/96,000 confirmed writes preserved | 3 Product evidence comparisons passed (P13) | Accepted (Lab + Product) |
-| **RG-06** — Producer acknowledgement uncertainty | 5 repetitions; unknown outcome retained in each run | 5 Product evaluations passed | Accepted (Lab + Product) |
-| **RG-08** — Observation gaps | 5 repetitions; 75,000/75,000 confirmed writes preserved | 5 Product comparisons passed | Accepted (Lab + Product) |
+| **RG-06** — Producer acknowledgement uncertainty | 5 Lab repetitions; unknown outcome retained in each run | Historical Product evaluations passed; P13 current-code job cancelled | Accepted (Lab; historical Product evidence) |
+| **RG-08** — Observation gaps | 5 Lab repetitions; 75,000/75,000 confirmed writes preserved | Historical Product comparisons passed; P13 current-code job cancelled | Accepted (Lab; historical Product evidence) |
 | **RG-03** — Log-directory failure | Not available — separate data/metadata storage and controlled volume failure not available | Not run | BLOCKED |
-| **RG-04** — KRaft controller quorum loss | Runner and three-run workflow exist; no accepted run recorded | Not run | OPEN |
-| **RG-05** — ELR-aware recovery | ELR preflight passed; corrected three-run election sequence not yet accepted | Not run | OPEN |
+| **RG-04** — KRaft controller quorum loss | 3 isolated dedicated-controller repetitions passed ([run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | Not run | Accepted (Lab) |
+| **RG-05** — ELR-aware recovery | 3 isolated network-isolation repetitions passed ([run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | Not run | Accepted (Lab; network isolation only) |
 | **RG-07** — Rack / availability-zone loss | Not available — no independent VM or cloud failure domains | Not run | BLOCKED |
 | **RG-09** — Transaction coordinator recovery | Not available — no transactional workload or independent `read_committed` verifier | Not run | BLOCKED |
 
-RG-02 uses three dedicated controllers and six brokers. The other accepted Lab scenarios use the three-node combined KRaft profile. RG-04 and RG-05 are not closed by RG-02 evidence.
+RG-02, RG-04, and RG-05 use the dedicated-controller/six-broker profile. RG-04 is a controller-only fault experiment. RG-05 uses network isolation while broker processes remain running. These Lab results do not prove Product integration.
 
 See the [Final Experiment Report](docs/final-report.md) and [Status Register](docs/status.md) for topology, repetitions, evidence, claim limits, and the built-versus-target architecture. See [Kafka compatibility](docs/compatibility.md) for the tested runtime profile.
 

@@ -1,9 +1,10 @@
 # RecoveryGuard status register
 
-**Review date:** 2026-12-14  
-**Product main:** [05760dfdc1fca1d305073fe0de7718cb6107f09a](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a)  
+**Review date:** 2026-12-16  
+**Product main:** [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362)  
 **P13 Product test head:** [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717)  
-**Pinned Lab:** [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09)
+**P13 pinned Lab:** [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09)  
+**Current Lab main:** [7eb5d054315ba1b1f4f7e21fac409a9c640df73d](https://github.com/KrishCodesw/recoveryguard-lab/commit/7eb5d054315ba1b1f4f7e21fac409a9c640df73d)
 
 This register lists every unchecked box in [Definition of Done](definition-of-done.md). IDs use the current source line number. A checked item must have an evidence link in the Definition of Done.
 
@@ -11,18 +12,18 @@ This register lists every unchecked box in [Definition of Done](definition-of-do
 
 **Level A is not signed off.**
 
-P13 RG-02 passed three Product/Lab evidence comparisons in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Its RG-00, RG-01, RG-06, and RG-08 Product job was still running at this review. The post-merge Observer retry [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was also still running. Neither run is a pass until it concludes successfully.
+P13 RG-02 passed three Product/Lab evidence comparisons in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Its RG-00, RG-01, RG-06, and RG-08 Product job was cancelled. The post-merge Observer run [49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was also cancelled before the Observer step completed. Neither is a pass.
 
-RG-04 and RG-05 remain Level A gates. Both have runners in the current dedicated-controller Lab profile. Neither has its required three accepted repetitions. Do not move either item to Level B to make Level A appear complete.
+RG-04 and RG-05 have passed their three-run Lab acceptance gates. Product integration has not been run for either scenario. RG-05 is limited to controlled network isolation; it does not prove broker-process, host, or storage failure.
 
 ## Milestone allocation
 
 | Milestone | Scope |
 |---|---|
 | P14 — Level B | Advanced security, performance and scale, evidence lifecycle, compatibility, supply chain, deployment, operations, and external-infrastructure extensions. |
-| P15 — Level A closeout | Complete the current Product/Lab Observer integration and the remaining research-prototype acceptance requirements, including accepted RG-04/RG-05 repetitions. |
+| P15 — Level A closeout | Complete the current Product/Lab Observer integration and the remaining open research-prototype requirements. |
 
-The original P14 request says that all remaining items should point to Level B. This is not valid for the open Level A gates. The Definition of Done requires the repetitions before Level B. This register keeps the two levels separate.
+P15 remains a Level A closeout milestone. Do not move an open Level A requirement to Level B to make the research prototype appear complete.
 
 ## Verified evidence
 
@@ -37,14 +38,16 @@ The original P14 request says that all remaining items should point to Level B. 
 | RG-02 Lab | [run 47798412601](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47798412601) | Three repetitions passed |
 | RG-06 Lab | [run 47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412) | Five repetitions passed |
 | RG-08 Lab | [run 47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838) | Five repetitions passed |
+| RG-04 Lab | [run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526) | Three repetitions and evidence bundles passed |
+| RG-05 Lab | [run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386) | Three repetitions and evidence bundles passed; network isolation only |
 
 ## Scenario blockers
 
 | Scenario | Status | Reason |
 |---|---|---|
 | RG-03 | BLOCKED | Separate broker data and KRaft metadata storage plus a controlled volume failure are not available. |
-| RG-04 | OPEN | Runner and workflow exist; three accepted repetitions are missing. |
-| RG-05 | OPEN | ELR preflight passed; corrected three-run recovery and election evidence are missing. |
+| RG-04 | ACCEPTED (Lab) | Three isolated dedicated-controller repetitions passed in [run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526). Product integration not run. |
+| RG-05 | ACCEPTED (Lab) | Three isolated network-isolation repetitions passed in [run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386). Product integration not run. |
 | RG-07 | BLOCKED | Independent physical or cloud failure domains are not available. |
 | RG-09 | BLOCKED | Transaction workload, coordinator fault, and independent `read_committed` verifier are not available. |
 
@@ -55,7 +58,6 @@ See [Final Experiment Report](final-report.md) for objective, topology, repetiti
 | Checklist ID | Requirement | Status | Reason | Owner | Closing milestone |
 |---|---|---|---|---|---|
 | DOD-L022 | Product observation and verdict evaluation work for the evidence sources that the product claims to support. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
-| DOD-L024 | Required repetitions pass and their evidence bundles are retained. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L079 | Approved objective and failure model. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L080 | Explicit topology and preconditions. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L081 | Unique run manifest and deterministic setup. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
@@ -74,7 +76,6 @@ See [Final Experiment Report](final-report.md) for objective, topology, repetiti
 | DOD-L130 | Replica reassignment state and progress. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
 | DOD-L131 | Replica lag or catch-up progress. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
 | DOD-L132 | Offline log directories and log-directory replica state. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
-| DOD-L134 | Validate ELR-aware leader recovery and candidate eligibility in a controlled RG-05 experiment. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L137 | Map rack labels to verified independent failure domains for an availability-zone claim. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
 | DOD-L138 | Observation gaps, stale intervals, and source-level collection failures outside the tested RG-08 path. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
 | DOD-L139 | Transaction coordinator and transaction-state evidence required by RG-09. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
@@ -122,14 +123,11 @@ See [Final Experiment Report](final-report.md) for objective, topology, repetiti
 | DOD-L271 | Scenario specification matches the current scripts and workflows. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L276 | No document describes a simulation as a real failure-domain test. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L278 | Contribution guidance matches the active project-owner workflow. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
-| DOD-L300 | P13 RG-00, RG-01, RG-06, and RG-08 Product integration job has not completed acceptance at this review. See [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Its job status must be checked before it is called a pass. | OPEN | The linked workflow or acceptance evidence is not complete. An in-progress, cancelled, or timed-out run is not a pass. | Krish Jain | P15 — Level A closeout |
+| DOD-L300 | P13 RG-00, RG-01, RG-06, and RG-08 Product integration job was cancelled. | OPEN | Cancellation is not a pass. A successful current-code integration run is required. | Krish Jain | P15 — Level A closeout |
 | DOD-L301 | Post-merge Observer integration on Product main did not complete. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was retried after the first attempt received HTTP 429 from Maven Central. The Observer step was cancelled before completion. Evidence upload succeeded and retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198); this artifact is not a scenario pass. | OPEN | The linked workflow or acceptance evidence is not complete. An in-progress, cancelled, or timed-out run is not a pass. | Krish Jain | P15 — Level A closeout |
 | DOD-L303 | A stable public service API is not defined. The version 5 JSON report is a CLI contract, not a public API. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
-| DOD-L304 | RG-04 and RG-05 do not have accepted three-run Lab evidence. Implementation and a preflight do not count as accepted scenario runs. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
 | DOD-L305 | Detailed compatibility is limited to the exact Kafka 4.4.0, JDK 17, and Docker Compose profiles in [docs/compatibility.md](compatibility.md). | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
 | DOD-L306 | Level B security, deployment, support, and operating controls remain open. | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P14 — Level B |
 | DOD-L315 | RG-03 is BLOCKED: separate broker data and KRaft metadata storage and a controlled volume failure are not available. | BLOCKED | External infrastructure or test system is not available. This blocker is recorded; it is not a passed scenario. | Krish Jain | P14 — Level B |
-| DOD-L316 | RG-04 has a dedicated-controller runner and three-run workflow, but no accepted three-run result is recorded. See [workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg04-controller-quorum-loss.yml). | OPEN | Evidence for this requirement is not complete in the current Definition of Done. Add a direct test, review, or approved disposition link before closure. | Krish Jain | P15 — Level A closeout |
-| DOD-L317 | RG-05 ELR preflight passed. The first recovery run [48965581657](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/48965581657) failed. The corrected three-run recovery sequence is implemented but not accepted. | OPEN | The linked workflow or acceptance evidence is not complete. An in-progress, cancelled, or timed-out run is not a pass. | Krish Jain | P15 — Level A closeout |
 | DOD-L318 | RG-07 is BLOCKED: separate physical or cloud failure domains are not available. | BLOCKED | External infrastructure or test system is not available. This blocker is recorded; it is not a passed scenario. | Krish Jain | P14 — Level B |
 | DOD-L319 | RG-09 is BLOCKED: transactional workload, coordinator failure procedure, and independent `read_committed` verifier are not available. | BLOCKED | External infrastructure or test system is not available. This blocker is recorded; it is not a passed scenario. | Krish Jain | P14 — Level B |
