@@ -21,9 +21,9 @@ RG-04 and RG-05 have passed their three-run Lab acceptance gates. Product integr
 | Milestone | Scope |
 |---|---|
 | P14 — Level B | Advanced security, performance and scale, evidence lifecycle, compatibility, supply chain, deployment, operations, and external-infrastructure extensions. |
-| P15 — Level A closeout | Complete the current Product/Lab Observer integration and the remaining research-prototype acceptance requirements, including current Product integration and remaining open research-prototype requirements. |
+| P15 — Level A closeout | Complete the current Product/Lab Observer integration and the remaining open research-prototype requirements. |
 
-The original P14 request says that all remaining items should point to Level B. This is not valid for the open Level A gates. The Definition of Done requires the repetitions before Level B. This register keeps the two levels separate.
+P15 remains a Level A closeout milestone. Do not move an open Level A requirement to Level B to make the research prototype appear complete.
 
 ## Verified evidence
 
