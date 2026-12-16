@@ -11,6 +11,7 @@
 | Product P13 integration head | [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717) | Product source checked out by P13 run [49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
 | Product main | [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362) | Current Product main baseline |
 | Lab | [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09) | Exact Lab revision pinned by the P13 workflow |
+| Current Lab main | [7eb5d054315ba1b1f4f7e21fac409a9c640df73d](https://github.com/KrishCodesw/recoveryguard-lab/commit/7eb5d054315ba1b1f4f7e21fac409a9c640df73d) | Current Lab baseline containing the RG-04/RG-05 runners and documentation |
 
 The P13 workflow checks out the Lab at the full commit SHA. It does not use a moving branch or tag.
 
