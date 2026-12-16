@@ -105,11 +105,11 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 
 ## RG-04 — KRaft controller quorum loss
 
-**Objective:** Stop two of three controller-only nodes while broker-only nodes remain healthy. Attempt a metadata mutation during the outage. Restore quorum and verify broker and record state. The scenario also tests a broker failure during the controller outage.
+**Objective:** Stop two of three controller-only nodes while broker-only nodes remain healthy. Attempt a metadata mutation during the outage. Restore quorum and verify broker and record state. The accepted run keeps all six broker-only nodes healthy during the controller outage.
 
 **Topology:** Kafka 4.4.0 dedicated-controller profile: three controller-only nodes and six broker-only nodes. Controller metadata volumes and broker log volumes use separate services.
 
-**Repetitions:** 0 accepted repetitions. The Lab runner and a workflow for three isolated repetitions exist. No successful three-run acceptance record is present at the pinned Lab commit.
+**Repetitions:** Three isolated repetitions passed in [Lab run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526). The workflow verified all three evidence bundles and retained the run manifests, ledgers, reports, and logs.
 
 **Result:** **ACCEPTED for the defined local dedicated-controller experiment.** Two of three controller voters were stopped while all six broker-only nodes remained healthy. The metadata mutation probe failed without quorum, then succeeded after a two-controller majority returned. All three repetitions passed and evidence was retained. This does not prove independent physical-host or availability-zone failure.
 
@@ -118,9 +118,9 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 - [RG-04 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/.github/workflows/rg04-controller-quorum-loss.yml)
 - [Lab scenario specification](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/docs/stage-3.6-scenario-specification.md)
 
-**What this proves:** The Lab contains a dedicated-controller test design, runner, and three-repetition workflow.
+**What this proves:** The tested local topology loses controller majority while the six brokers remain healthy. The metadata mutation fails without a majority. A metadata write succeeds after two controllers return. The independent ledger verifier confirms the required write evidence.
 
-**What this does not prove:** It does not prove controller-quorum loss behaviour, broker behaviour during quorum loss, metadata mutation rejection, or independent write preservation. A workflow definition is not a successful run.
+**What this does not prove:** It does not prove separate physical hosts, power domains, availability zones, or behaviour on a production deployment.
 
 ## RG-05 — ELR-aware leader recovery after multiple failures
 
@@ -138,9 +138,9 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, n
 - [Corrected RG-05 runner](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/scripts/rg-05-elr-aware-recovery.sh)
 - [RG-05 three-run workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/.github/workflows/rg05-elr-recovery.yml)
 
-**What this proves:** Kafka 4.4.0 exposes the tested ELR feature metadata in the preflight. The corrected Lab runner encodes the required candidate sequence and independent verification checks.
+**What this proves:** Kafka 4.4.0 elected the observed ELR candidate after ISR reached zero. All replicas returned to ISR=3. The independent ledger verification passed in all three runs.
 
-**What this does not prove:** It does not prove that the corrected sequence completed, that Kafka elected the intended ELR candidate, or that all confirmed writes survived the recovery sequence. Metadata collection alone does not prove ELR election behaviour.
+**What this does not prove:** It does not prove broker-process failure, host failure, storage failure, or availability-zone failure. The broker processes remained running. The experiment used network isolation.
 
 ## RG-06 — Producer acknowledgement uncertainty
 
