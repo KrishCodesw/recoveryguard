@@ -4,6 +4,7 @@
 **Product main:** [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362)  
 **P13 Product test head:** [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717)  
 **Pinned Lab:** [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09)  
+**Current Lab main:** [7eb5d054315ba1b1f4f7e21fac409a9c640df73d](https://github.com/KrishCodesw/recoveryguard-lab/commit/7eb5d054315ba1b1f4f7e21fac409a9c640df73d)  
 **Runtime tested:** Apache Kafka 4.4.0, Eclipse Temurin JDK 17, Maven, Docker Compose, KRaft.
 
 This report separates Lab acceptance from Product integration. A Lab pass does not prove a Product check passed. A Product check does not prove an untested Kafka deployment is supported.
