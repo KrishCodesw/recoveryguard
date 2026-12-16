@@ -1,7 +1,7 @@
 # RecoveryGuard final experiment report
 
-**Review date:** 2026-12-14  
-**Product main:** [05760dfdc1fca1d305073fe0de7718cb6107f09a](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a)  
+**Review date:** 2026-12-16  
+**Product main:** [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362)  
 **P13 Product test head:** [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717)  
 **Pinned Lab:** [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09)  
 **Runtime tested:** Apache Kafka 4.4.0, Eclipse Temurin JDK 17, Maven, Docker Compose, KRaft.
@@ -12,20 +12,20 @@ This report separates Lab acceptance from Product integration. A Lab pass does n
 
 | Scenario | Lab result | Product result | Final status |
 |---|---|---|---|
-| RG-00 | 3 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
-| RG-01 | 3 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
+| RG-00 | 3 Lab repetitions passed | Current P13 Product integration job was cancelled | Lab accepted; current Product integration open |
+| RG-01 | 3 Lab repetitions passed | Current P13 Product integration job was cancelled | Lab accepted; current Product integration open |
 | RG-02 | 3 repetitions passed | P13 runs 3 Lab/Product evidence comparisons | Accepted for record-integrity comparison; recovery verdict remains evidence-dependent |
 | RG-03 | No accepted run | No Product test | BLOCKED |
-| RG-04 | 3-run workflow and runner exist; no accepted run is recorded | No Product integration | OPEN |
-| RG-05 | ELR preflight passed; corrected 3-run recovery acceptance is pending | No Product integration | OPEN |
-| RG-06 | 5 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
+| RG-04 | 3 isolated repetitions passed; evidence bundles verified and retained ([run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | No Product integration | ACCEPTED (Lab) |
+| RG-05 | 3 isolated network-isolation repetitions passed; ELR election and independent ledger checks passed ([run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | No Product integration | ACCEPTED (Lab; network isolation only) |
+| RG-06 | 5 Lab repetitions passed | Current P13 Product integration job was cancelled | Lab accepted; current Product integration open |
 | RG-07 | No accepted run | No Product test | BLOCKED |
-| RG-08 | 5 repetitions passed | Historical Product run passed; current P13 observer job is in progress | Lab accepted; current pinned Product integration pending |
+| RG-08 | 5 Lab repetitions passed | Current P13 Product integration job was cancelled | Lab accepted; current Product integration open |
 | RG-09 | No accepted run | No Product test | BLOCKED |
 
 The P13 workflow is [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). It checks out Product at test head `2b234e724a4caadcf9fbf9970f5b5fd10c317717` and Lab at the pinned commit above. The RG-02 job passed its three repetitions and preserved the Product and Lab evidence in [artifact 16757653310](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048).
 
-The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progress at this review in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). A cancelled or in-progress attempt is not a pass. The retained observer evidence is in [artifact 16767946153](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The post-merge three-broker Observer check is [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581). Its retry was cancelled before the Observer step completed. Evidence upload did complete and retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198). This artifact does not prove the scenario assertions passed.
+The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It is **cancelled**, not passed, in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The retained observer evidence is in [artifact 16767946153](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The post-merge three-broker Observer check is [run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581). Its retry was cancelled before the Observer step completed. Evidence upload did complete and retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198). This artifact does not prove the scenario assertions passed.
 
 ## RG-00 — Abrupt partition-leader failure
 
@@ -111,11 +111,11 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 
 **Repetitions:** 0 accepted repetitions. The Lab runner and a workflow for three isolated repetitions exist. No successful three-run acceptance record is present at the pinned Lab commit.
 
-**Result:** **OPEN.** Implementation is present, but the required three-run CI acceptance is not recorded. Do not treat the RG-02 topology or RG-02 pass as RG-04 evidence.
+**Result:** **ACCEPTED for the defined local dedicated-controller experiment.** Two of three controller voters were stopped while all six broker-only nodes remained healthy. The metadata mutation probe failed without quorum, then succeeded after a two-controller majority returned. All three repetitions passed and evidence was retained. This does not prove independent physical-host or availability-zone failure.
 
 **Evidence:**
-- [RG-04 Lab runner](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/scripts/rg-04-controller-quorum-loss.sh)
-- [RG-04 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg04-controller-quorum-loss.yml)
+- [RG-04 Lab runner](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/scripts/rg-04-controller-quorum-loss.sh)
+- [RG-04 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/.github/workflows/rg04-controller-quorum-loss.yml)
 - [Lab scenario specification](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/docs/stage-3.6-scenario-specification.md)
 
 **What this proves:** The Lab contains a dedicated-controller test design, runner, and three-repetition workflow.
@@ -128,15 +128,15 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 
 **Topology:** Kafka 4.4.0 with three dedicated controllers and six broker-only nodes. The runner uses network isolation and does not change `min.insync.replicas`.
 
-**Repetitions:** 0 accepted recovery repetitions. The ELR capability preflight passed. The corrected recovery workflow requires 3 isolated repetitions.
+**Repetitions:** 3 isolated network-isolation recovery repetitions passed in [run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386).
 
-**Result:** **OPEN.** The preflight confirmed finalized ELR feature level 1 and independently verified 100 of 100 baseline writes. The first recovery attempt failed because the candidate was isolated while ISR still had two members. The corrected runner first isolates a precondition follower, then the candidate, and requires the candidate to appear in the actual ELR field before election. The corrected three-run acceptance is still pending.
+**Result:** **ACCEPTED for the defined network-isolation experiment.** The workflow proved actual ELR candidate eligibility, candidate election after ISR reached zero, replica recovery to ISR=3, and independent ledger verification in all three repetitions. The broker processes and their log volumes remained running. This does not prove broker-process failure, host failure, or storage failure.
 
 **Evidence:**
-- [ELR feasibility and current status](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/docs/rg-05-feasibility.md)
+- [ELR feasibility and current status](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/docs/rg-05-feasibility.md)
 - [Failed first recovery attempt 48965581657](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/48965581657)
 - [Corrected RG-05 runner](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/scripts/rg-05-elr-aware-recovery.sh)
-- [RG-05 three-run workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg05-elr-recovery.yml)
+- [RG-05 three-run workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/7eb5d054315ba1b1f4f7e21fac409a9c640df73d/.github/workflows/rg05-elr-recovery.yml)
 
 **What this proves:** Kafka 4.4.0 exposes the tested ELR feature metadata in the preflight. The corrected Lab runner encodes the required candidate sequence and independent verification checks.
 
@@ -223,7 +223,7 @@ The P13 observer job tests RG-00, RG-01, RG-06 and RG-08. It was still in progre
 4. **Data proof:** Kafka metadata cannot prove record preservation. Record integrity requires a separate complete expected-write source and a separate readback source.
 5. **Evidence provenance:** Stored hashes detect changes against the stored hashes. They do not authenticate the source or prove that a producer or readback system is trusted.
 6. **Failure domains:** The current Lab cannot prove disk replacement, real rack/AZ loss, or transaction coordinator recovery.
-7. **Recovery claims:** RG-04 and RG-05 do not have accepted three-run evidence. Their implementation or preflight is not a scenario pass.
+7. **Recovery claims:** RG-04 and RG-05 have accepted Lab evidence only within their declared scopes. Product integration has not been run for these scenarios.
 8. **Operating model:** Product is a local Java CLI with SQLite. It has no distributed Agent, central service, customer deployment control plane, or production support policy.
 9. **Compatibility:** The tested Kafka 4.4.0 profile does not establish support for all Kafka 4.4.0 deployments.
 
@@ -243,6 +243,6 @@ The target column is not a description of current code. Do not use it as a produ
 
 ## Level A disposition
 
-**Level A is not signed off.** The final report and external-infrastructure blockers are recorded. The required repetitions for RG-04 and RG-05 are not complete. Their evidence is required because both scenarios can run in the current dedicated-controller Lab profile. RG-03, RG-07, and RG-09 remain explicitly blocked by missing infrastructure or test systems.
+**Level A is not signed off.** RG-04 and RG-05 Lab acceptance is complete. Product Observer integration and other applicable Level A requirements remain open. RG-03, RG-07, and RG-09 remain blocked by missing infrastructure or test systems.
 
-Level A can be signed off only after RG-04 and RG-05 complete their required three repetitions and preserve all required evidence, or after the project owner changes the approved Level A scope through a reviewed decision. Do not move these two scenario gates into Level B.
+Level A can be signed off only after the remaining applicable Product integration and research-prototype requirements pass. RG-04 and RG-05 no longer block Lab scenario acceptance. Do not treat their Lab results as Product integration results.
