@@ -2,7 +2,7 @@
 
 **Status:** Authoritative completion checklist  
 **Scope:** RecoveryGuard Product and RecoveryGuard Lab  
-**Review date:** 2026-12-14  
+**Review date:** 2026-12-16  
 **Product repository:** `KrishCodesw/recoveryguard`  
 **Lab repository:** `KrishCodesw/recoveryguard-lab`
 
@@ -17,11 +17,11 @@ Do not mix research completion with production release requirements.
 ### Level A — Research prototype complete
 
 - [x] All ten RG-00 through RG-09 scenarios have an approved design. See the [pinned Lab scenario specification](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/docs/stage-3.6-scenario-specification.md).
-- [x] All scenarios that can run in the available test environment have repeatable Lab implementations. RG-04 and RG-05 runners and workflows exist; their acceptance repetitions remain open. See the [Lab RG-04 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg04-controller-quorum-loss.yml) and [Lab RG-05 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg05-elr-recovery.yml).
-- [x] Scenarios that need external infrastructure have real infrastructure tests or are clearly recorded as blocked. See [RG-03, RG-07, and RG-09 blockers](https://github.com/KrishCodesw/recoveryguard/blob/05760dfdc1fca1d305073fe0de7718cb6107f09a/docs/final-report.md#overall-limitations). RG-04 and RG-05 remain separate open Level A acceptance gates.
+- [x] All scenarios that can run in the available test environment have repeatable Lab implementations. RG-04 and RG-05 have accepted three-run Lab results. See their retained workflows and evidence in Section 14. See the [Lab RG-04 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg04-controller-quorum-loss.yml) and [Lab RG-05 workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg05-elr-recovery.yml).
+- [x] Scenarios that need external infrastructure have real infrastructure tests or are clearly recorded as blocked. See [RG-03, RG-07, and RG-09 blockers](https://github.com/KrishCodesw/recoveryguard/blob/05760dfdc1fca1d305073fe0de7718cb6107f09a/docs/final-report.md#overall-limitations). RG-04 and RG-05 are accepted within their declared Lab scopes. Product integration remains a separate open requirement.
 - [ ] Product observation and verdict evaluation work for the evidence sources that the product claims to support.
 - [x] Product and Lab remain independent. See [Product architecture](https://github.com/KrishCodesw/recoveryguard/blob/05760dfdc1fca1d305073fe0de7718cb6107f09a/docs/architecture.md) and [P13 pinned integration workflow](https://github.com/KrishCodesw/recoveryguard/blob/05760dfdc1fca1d305073fe0de7718cb6107f09a/.github/workflows/p13-integration.yml).
-- [ ] Required repetitions pass and their evidence bundles are retained.
+- [x] Required Lab repetitions pass and their evidence bundles are retained for every scenario that can run in the current environment. RG-03, RG-07, and RG-09 remain blocked; Product integration remains open. See Section 14.
 - [x] The final report states what was tested, what passed, and what remains unproven. See [Final Experiment Report](final-report.md).
 
 ### Level B — Production release gate
@@ -131,7 +131,7 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [ ] Replica lag or catch-up progress.
 - [ ] Offline log directories and log-directory replica state.
 - [x] Collect partition ELR and last-known ELR candidate IDs, plus broker-supported and cluster-finalized feature levels through Kafka `DescribeFeatures`.
-- [ ] Validate ELR-aware leader recovery and candidate eligibility in a controlled RG-05 experiment.
+- [x] Validate ELR-aware leader recovery and candidate eligibility in a controlled RG-05 network-isolation experiment. Three repetitions passed in [Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386).
 - [x] KRaft quorum status, leader, voters, and metadata high-watermark/lag evidence. Product integration passed on the P13 merge commit in [run 49321002306](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002306).
 - [x] Capture broker rack labels returned by Kafka metadata.
 - [ ] Map rack labels to verified independent failure domains for an availability-zone claim.
@@ -279,14 +279,14 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 **Change-control rule:** All changes must use a short-lived branch and a pull request. Direct commits to `main` are not permitted.
 
-## 14. Current audit baseline — 2026-12-14
+## 14. Current audit baseline — 2026-12-16
 
-This section records the current Product main revision, the Lab commit pinned by P13, and the latest verified workflows. A cancelled or in-progress workflow is not a pass.
+This section records current main revisions, the Lab commit pinned by P13, and the latest verified workflows. A cancelled or in-progress workflow is not a pass.
 
 Current source revisions:
-- Product main: [05760dfdc1fca1d305073fe0de7718cb6107f09a](https://github.com/KrishCodesw/recoveryguard/commit/05760dfdc1fca1d305073fe0de7718cb6107f09a), merged P13 PR [#35](https://github.com/KrishCodesw/recoveryguard/pull/35).
+- Product main: [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362).
 - Product source tested by P13: [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717).
-- Pinned Lab: [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09).
+- P13 pinned Lab: [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09). Current Lab main: [7eb5d054315ba1b1f4f7e21fac409a9c640df73d](https://github.com/KrishCodesw/recoveryguard-lab/commit/7eb5d054315ba1b1f4f7e21fac409a9c640df73d).
 
 ### Product repository
 
@@ -297,11 +297,11 @@ Current source revisions:
 - [x] Product KRaft quorum integration passed on the P13 merge commit in [run 49321002306](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002306).
 - [x] Product Security minimum workflow passed on the P13 merge commit in [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947).
 - [x] P13 RG-02 three-run Product/Lab evidence comparison passed in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The run retained its RG-02 evidence artifact.
-- [ ] P13 RG-00, RG-01, RG-06, and RG-08 Product integration job has not completed acceptance at this review. See [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Its job status must be checked before it is called a pass.
-- [ ] Post-merge Observer integration on Product main did not complete. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was retried after the first attempt received HTTP 429 from Maven Central. The Observer step was cancelled before completion. Evidence upload succeeded and retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198); this artifact is not a scenario pass.
+- [ ] P13 RG-00, RG-01, RG-06, and RG-08 Product integration job was cancelled. See [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Cancellation is not a pass.
+- [ ] Post-merge Observer integration on Product main was cancelled before the Observer step completed. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198); the artifact is not a scenario pass.
 - [x] Historical Product/Lab integrations passed five RG-06 evaluations in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and five RG-08 comparisons in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604).
 - [ ] A stable public service API is not defined. The version 5 JSON report is a CLI contract, not a public API.
-- [ ] RG-04 and RG-05 do not have accepted three-run Lab evidence. Implementation and a preflight do not count as accepted scenario runs.
+- [x] RG-04 and RG-05 have accepted three-run Lab evidence. RG-04 is accepted for the dedicated-controller experiment; RG-05 is accepted for network isolation only.
 - [ ] Detailed compatibility is limited to the exact Kafka 4.4.0, JDK 17, and Docker Compose profiles in [docs/compatibility.md](compatibility.md).
 - [ ] Level B security, deployment, support, and operating controls remain open.
 
@@ -313,14 +313,14 @@ Current source revisions:
 - [x] RG-06 passed five isolated acknowledgement-uncertainty repetitions ([run 47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)).
 - [x] RG-08 passed five isolated observation-gap repetitions ([run 47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838)).
 - [ ] RG-03 is BLOCKED: separate broker data and KRaft metadata storage and a controlled volume failure are not available.
-- [ ] RG-04 has a dedicated-controller runner and three-run workflow, but no accepted three-run result is recorded. See [workflow](https://github.com/KrishCodesw/recoveryguard-lab/blob/599116fe715903177d48cbbea8a6e62d34bf9e09/.github/workflows/rg04-controller-quorum-loss.yml).
-- [ ] RG-05 ELR preflight passed. The first recovery run [48965581657](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/48965581657) failed. The corrected three-run recovery sequence is implemented but not accepted.
+- [x] RG-04 passed three isolated dedicated-controller repetitions in [Lab run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526). Evidence artifact `rg04-evidence-49649246526-1` (ID `16933112068`) was retained.
+- [x] RG-05 passed three isolated network-isolation repetitions in [Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386). Evidence artifact `rg05-elr-recovery-evidence` (ID `16933106146`) was retained. The earlier failed attempt remains historical evidence.
 - [ ] RG-07 is BLOCKED: separate physical or cloud failure domains are not available.
 - [ ] RG-09 is BLOCKED: transactional workload, coordinator failure procedure, and independent `read_committed` verifier are not available.
 
 ### Level A disposition
 
-Level A is **not signed off**. The top-level requirements for current Product integration and all required repetitions remain open. RG-04 and RG-05 are executable in the current Lab profile and therefore remain Level A acceptance gates. They must not be moved to Level B or described as external-infrastructure exclusions.
+Level A is **not signed off**. The Lab repetition gate for RG-04 and RG-05 is closed. Current Product Observer integration and other applicable Level A requirements remain open. RG-03, RG-07, and RG-09 remain blocked by missing infrastructure or test systems.
 
 The [Final Experiment Report](final-report.md) gives the objective, topology, repetitions, result, evidence, claim limits, and built-versus-target architecture for each scenario.
 
