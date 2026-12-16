@@ -109,8 +109,8 @@ The table below separates Lab scenario acceptance from Product validation. Resul
 | **RG-00** — Abrupt leader failure | 3 Lab repetitions passed | P13 current-code Product job cancelled | Accepted (Lab) |
 | **RG-01** — Sustained load during follower recovery | 3 Lab repetitions passed | P13 current-code Product job cancelled | Accepted (Lab) |
 | **RG-02** — Throttled reassignment + second broker failure | 3 repetitions; 96,000/96,000 confirmed writes preserved | 3 Product evidence comparisons passed (P13) | Accepted (Lab + Product) |
-| **RG-06** — Producer acknowledgement uncertainty | 5 repetitions; unknown outcome retained in each run | 5 Product evaluations passed | Accepted (Lab + Product) |
-| **RG-08** — Observation gaps | 5 repetitions; 75,000/75,000 confirmed writes preserved | 5 Product comparisons passed | Accepted (Lab + Product) |
+| **RG-06** — Producer acknowledgement uncertainty | 5 Lab repetitions; unknown outcome retained in each run | Historical Product evaluations passed; P13 current-code job cancelled | Accepted (Lab; historical Product evidence) |
+| **RG-08** — Observation gaps | 5 Lab repetitions; 75,000/75,000 confirmed writes preserved | Historical Product comparisons passed; P13 current-code job cancelled | Accepted (Lab; historical Product evidence) |
 | **RG-03** — Log-directory failure | Not available — separate data/metadata storage and controlled volume failure not available | Not run | BLOCKED |
 | **RG-04** — KRaft controller quorum loss | 3 isolated dedicated-controller repetitions passed ([run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | Not run | Accepted (Lab) |
 | **RG-05** — ELR-aware recovery | 3 isolated network-isolation repetitions passed ([run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | Not run | Accepted (Lab; network isolation only) |
