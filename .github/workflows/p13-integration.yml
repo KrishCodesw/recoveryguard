@@ -11,7 +11,6 @@ on:
       - "scripts/verify-lab-observer.sh"
       - "scripts/verify-rg02-product-integration.sh"
       - "scripts/verify-rg04-rg05-product-integration.sh"
-      - "scripts/verify-rg04-rg05-product-integration.sh"
       - "src/**"
       - "pom.xml"
       - "docs/compatibility.md"
