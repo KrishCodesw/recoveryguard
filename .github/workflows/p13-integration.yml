@@ -224,6 +224,10 @@ jobs:
         working-directory: product
         run: mvn --batch-mode --no-transfer-progress package -DskipTests
 
+      - name: Check live integration runner syntax
+        working-directory: product
+        run: bash -n scripts/verify-rg04-rg05-product-integration.sh
+
       - name: Run live RG-04 and RG-05 Product integration
         working-directory: product
         run: bash scripts/verify-rg04-rg05-product-integration.sh
