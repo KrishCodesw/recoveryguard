@@ -23,23 +23,24 @@ trap cleanup EXIT
 }
 test "$(git -C "$LAB_DIR" rev-parse HEAD)" = "$LAB_SHA"
 mvn --batch-mode --no-transfer-progress -f "$LAB_DIR/ground-truth/pom.xml" clean verify
+docker compose --project-name "$PROJECT" -f "$LAB_DIR/docker-compose.rg02.yml" up -d --wait --wait-timeout 300
 
 run_live_pair() {
   local scenario="$1" run_id="$2" topic="$3" lab_script="$4"
   shift 4
-  local report="$OUTPUT_ROOT/$run_id-product.json"
+  local capture_report="$OUTPUT_ROOT/$run_id-capture.json"
+  local final_report="$OUTPUT_ROOT/$run_id-product.json"
   local database="$OUTPUT_ROOT/$run_id-product.db"
   local bundle="$LAB_DIR/$LAB_OUTPUT/reports/$run_id-evidence.json"
   local lab_report="$LAB_DIR/$LAB_OUTPUT/reports/$run_id-verification.json"
   local observer_log="$OUTPUT_ROOT/$run_id-observer.log"
   local lab_log="$OUTPUT_ROOT/$run_id-lab.log"
-  local observer_pid lab_pid observer_status lab_status
+  local observer_pid lab_pid observer_status lab_status capture_id investigation_id evaluation_status
 
   echo "Starting Product capture for $scenario before the Lab fault."
   java -jar "$PRODUCT_JAR" --bootstrap-server "$BOOTSTRAP" \
     --observations 200 --interval-ms 1000 --timeout-ms 5000 --deadline-ms 3600000 \
-    --database "$database" --report "$report" \
-    --record-evidence "$bundle" --expected-run-id "$run_id" \
+    --database "$database" --report "$capture_report" \
     >"$observer_log" 2>&1 &
   observer_pid=$!
 
@@ -63,21 +64,20 @@ run_live_pair() {
   fi
   if [[ "$observer_status" -ne 0 && "$observer_status" -ne 10 && "$observer_status" -ne 20 ]]; then
     cat "$observer_log" >&2
-    echo "$scenario Product CLI failed: $observer_status" >&2
+    echo "$scenario Product capture failed: $observer_status" >&2
     return "$observer_status"
   fi
 
-  test -s "$report"
+  test -s "$capture_report"
   test -s "$database"
   test -s "$lab_report"
   test -s "$bundle"
 
   jq -e --arg run "$run_id" '
-    .runId == $run and .status == "PASS"
-    and .scanComplete == true
+    .status == "PASS" and .scanComplete == true
+    and .confirmedWrites > 0 and .preservedWrites == .confirmedWrites
     and .missingConfirmedWrites == 0
-    and .payloadMismatches == 0
-    and .locationMismatches == 0
+    and .payloadMismatches == 0 and .locationMismatches == 0
   ' "$lab_report" >/dev/null
 
   jq -e --arg run "$run_id" '
@@ -87,28 +87,41 @@ run_live_pair() {
     and .producerAcknowledgements.sourceId != .postRecoveryReadback.sourceId
   ' "$bundle" >/dev/null
 
+  capture_id="$(jq -er '.captureId' "$capture_report")"
+  investigation_id="$(jq -er '.investigationId' "$capture_report")"
+  java -jar "$PRODUCT_JAR" --database "$database" \
+    --evaluate-investigation "$investigation_id" --capture-id "$capture_id" \
+    --record-evidence "$bundle" --expected-run-id "$run_id" \
+    --report "$final_report" >"$OUTPUT_ROOT/$run_id-evaluation.log" 2>&1 || {
+      evaluation_status=$?
+      if [[ "$evaluation_status" -ne 20 ]]; then
+        cat "$OUTPUT_ROOT/$run_id-evaluation.log" >&2
+        return "$evaluation_status"
+      fi
+    }
+
   jq -e '
     .schemaVersion == 5 and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
     and .observerHealth == "HEALTHY"
-    and .observationCount >= 2
+    and .observationCount == 200
     and .pollAttemptCount == 200
     and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
     and .recordsRead == false
     and .consumerGroupJoined == false
     and .offsetsCommitted == false
     and .kafkaStateChanged == false
-  ' "$report" >/dev/null
+  ' "$final_report" >/dev/null
 
   case "$scenario" in
     RG-04)
-      jq -e '(.timeline | map(.signal) | index("QUORUM_LEADER_CHANGED")) != null' "$report" >/dev/null
+      jq -e '(.timeline | map(.signal) | index("QUORUM_LEADER_CHANGED")) != null' "$final_report" >/dev/null
       ;;
     RG-05)
       jq -e '
         (.timeline | map(.signal) | index("LEADER_CHANGED")) != null
         and (.timeline | map(.signal) | index("ISR_CHANGED")) != null
-      ' "$report" >/dev/null
+      ' "$final_report" >/dev/null
       ;;
   esac
 
