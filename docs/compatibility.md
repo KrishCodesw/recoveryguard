@@ -8,7 +8,7 @@
 
 | Component | Revision | Purpose |
 |---|---|---|
-| Product P13 integration candidate | [P13 completion PR](https://github.com/KrishCodesw/recoveryguard/pull/PLACEHOLDER) | Candidate source. Full P13 CI result is pending; do not treat this revision as accepted yet. |
+| Product P13 integration candidate | [P13 completion PR](https://github.com/KrishCodesw/recoveryguard/pull/39) | Candidate source. Full P13 CI result is pending; do not treat this revision as accepted yet. |
 | Product main | [3d4c9d7049f8d7403e4d3576fe600d26effdf85e](https://github.com/KrishCodesw/recoveryguard/commit/3d4c9d7049f8d7403e4d3576fe600d26effdf85e) | Product main baseline used to create the P13 candidate |
 | Lab | [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3) | Exact Lab revision pinned by the P13 candidate workflow; includes RG-04 topology preservation |
 | Current Lab main | [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3) | Current Lab main at this review |
