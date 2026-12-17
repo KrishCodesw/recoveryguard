@@ -115,7 +115,7 @@ run_live_pair() {
 
   case "$scenario" in
     RG-04)
-      jq -e '(.timeline | map(.signal) | index("QUORUM_VOTERS_CHANGED")) != null' "$final_report" >/dev/null
+      jq -e '(.timeline | map(.signal) | index("QUORUM_REPLICA_LAG_CHANGED")) != null' "$final_report" >/dev/null
       ;;
     RG-05)
       jq -e '
