@@ -14,7 +14,7 @@ This register lists every unchecked box in [Definition of Done](definition-of-do
 
 The previous P13 run [49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) recorded three RG-02 comparisons, but its overall workflow was cancelled and it used an older Lab pin. Its RG-00, RG-01, RG-06, and RG-08 Product job was cancelled. The post-merge Observer run [49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was also cancelled before the Observer step completed. PR [#39](https://github.com/KrishCodesw/recoveryguard/pull/39) now reruns all seven accepted Level A scenarios against the current Lab pin. Its complete CI result is pending.
 
-RG-04 and RG-05 have passed their three-run Lab acceptance gates. Product integration has not been run for either scenario. RG-05 is limited to controlled network isolation; it does not prove broker-process, host, or storage failure.
+RG-04 and RG-05 have passed their three-run Lab acceptance gates. Product integration is pending in P13 PR #39. No Product integration pass is claimed until the complete workflow succeeds. RG-05 is limited to controlled network isolation; it does not prove broker-process, host, or storage failure.
 
 ## Milestone allocation
 
