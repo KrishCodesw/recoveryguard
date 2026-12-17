@@ -78,6 +78,20 @@ class RecoveryChangeDetectorTest {
     }
 
     @Test
+    void detectsKRaftVoterLagRecovery() {
+        ClusterMetadataSnapshot before = quorumSnapshot(beforeTime,
+                Map.of(1, 0L, 2, 0L, 3, 2L));
+        ClusterMetadataSnapshot after = quorumSnapshot(afterTime,
+                Map.of(1, 0L, 2, 0L, 3, 0L));
+
+        var events = detector.detect(before, after);
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.QUORUM_REPLICA_LAG_CHANGED, events.get(0).signal());
+        assertEquals(Set.of(3), events.get(0).affectedBrokerIds());
+    }
+
+    @Test
     void doesNotInferVoterLagWhenEitherObservationHasUnknownLag() {
         ClusterMetadataSnapshot before = quorumSnapshot(beforeTime,
                 Map.of(1, 0L, 2, 0L, 3, 0L));
