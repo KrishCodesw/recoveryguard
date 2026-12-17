@@ -73,12 +73,13 @@ run_live_pair() {
   test -s "$lab_report"
   test -s "$bundle"
 
-  jq -e --arg run "$run_id" '
+  jq -e '
     (.status == "PASS" or .status == "INCONCLUSIVE")
     and .scanComplete == true
     and .confirmedWrites > 0 and .preservedWrites == .confirmedWrites
     and .missingConfirmedWrites == 0
     and .payloadMismatches == 0 and .locationMismatches == 0
+    and .duplicateRecordIds == 0 and .contradictoryProducerOutcomes == 0
   ' "$lab_report" >/dev/null
 
   jq -e --arg run "$run_id" '
