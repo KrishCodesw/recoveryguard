@@ -230,7 +230,12 @@ jobs:
           LAB_SHA: ${{ env.LAB_SHA }}
         run: bash scripts/verify-rg04-rg05-product-integration.sh
 
-      - name: Stop dedicated-controller topology\n        if: always()\n        working-directory: product/.ci/recoveryguard-lab\n        run: docker compose --project-name "$P13_LIVE_COMPOSE_PROJECT" -f docker-compose.rg02.yml down --volumes --remove-orphans\n\n      - name: Preserve RG-04 and RG-05 Product and Lab evidence
+      - name: Stop dedicated-controller topology
+        if: always()
+        working-directory: product/.ci/recoveryguard-lab
+        run: docker compose --project-name "$P13_LIVE_COMPOSE_PROJECT" -f docker-compose.rg02.yml down --volumes --remove-orphans
+
+      - name: Preserve RG-04 and RG-05 Product and Lab evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
