@@ -74,7 +74,7 @@ run_live_pair() {
   test -s "$bundle"
 
   jq -e --arg run "$run_id" '
-    .status == "PASS" or .status == "INCONCLUSIVE"
+    (.status == "PASS" or .status == "INCONCLUSIVE")
     and .scanComplete == true
     and .confirmedWrites > 0 and .preservedWrites == .confirmedWrites
     and .missingConfirmedWrites == 0
