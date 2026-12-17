@@ -226,8 +226,6 @@ jobs:
 
       - name: Run live RG-04 and RG-05 Product integration
         working-directory: product
-        env:
-          LAB_SHA: ${{ env.LAB_SHA }}
         run: bash scripts/verify-rg04-rg05-product-integration.sh
 
       - name: Stop dedicated-controller topology
