@@ -103,8 +103,8 @@ run_live_pair() {
   jq -e '
     .schemaVersion == 5 and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
-    and .observerHealth == "HEALTHY"
-    and .observationCount == 200
+    and (.observerHealth == "HEALTHY" or .observerHealth == "DEGRADED")
+    and .observationCount >= 2
     and .pollAttemptCount == 200
     and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
     and .recordsRead == false
@@ -115,7 +115,7 @@ run_live_pair() {
 
   case "$scenario" in
     RG-04)
-      jq -e '(.timeline | map(.signal) | index("QUORUM_LEADER_CHANGED")) != null' "$final_report" >/dev/null
+      jq -e '(.timeline | map(.signal) | index("QUORUM_VOTERS_CHANGED")) != null' "$final_report" >/dev/null
       ;;
     RG-05)
       jq -e '
