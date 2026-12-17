@@ -2,7 +2,7 @@ name: P13 pinned Product-Lab integration
 
 on:
   push:
-    branches: [p13/pinned-lab-integration]
+    branches: [p13/pinned-lab-integration, p13/complete-product-lab-integration]
   pull_request:
     branches: [main]
     paths:
@@ -10,6 +10,7 @@ on:
       - ".github/workflows/observer-integration.yml"
       - "scripts/verify-lab-observer.sh"
       - "scripts/verify-rg02-product-integration.sh"
+      - "scripts/verify-rg04-rg05-product-integration.sh"
       - "scripts/verify-rg04-rg05-product-integration.sh"
       - "src/**"
       - "pom.xml"
@@ -184,7 +185,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      LAB_SHA: ${{ env.LAB_SHA }}
       P13_LIVE_COMPOSE_PROJECT: recoveryguard-p13-live
       P13_LIVE_OUTPUT: /tmp/recoveryguard-p13-live
     steps:
@@ -231,7 +231,7 @@ jobs:
           LAB_SHA: ${{ env.LAB_SHA }}
         run: bash scripts/verify-rg04-rg05-product-integration.sh
 
-      - name: Preserve RG-04 and RG-05 Product and Lab evidence
+      - name: Stop dedicated-controller topology\n        if: always()\n        working-directory: product/.ci/recoveryguard-lab\n        run: docker compose --project-name "$P13_LIVE_COMPOSE_PROJECT" -f docker-compose.rg02.yml down --volumes --remove-orphans\n\n      - name: Preserve RG-04 and RG-05 Product and Lab evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
