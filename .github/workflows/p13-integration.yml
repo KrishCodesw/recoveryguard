@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: p13-integration-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 env:
   LAB_SHA: e1179c2add3d9a150f3493eca4a1eb29dd86e2c3
