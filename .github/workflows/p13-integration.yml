@@ -10,6 +10,7 @@ on:
       - ".github/workflows/observer-integration.yml"
       - "scripts/verify-lab-observer.sh"
       - "scripts/verify-rg02-product-integration.sh"
+      - "scripts/verify-rg04-rg05-product-integration.sh"
       - "src/**"
       - "pom.xml"
       - "docs/compatibility.md"
@@ -23,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  LAB_SHA: 599116fe715903177d48cbbea8a6e62d34bf9e09
+  LAB_SHA: e1179c2add3d9a150f3493eca4a1eb29dd86e2c3
 
 jobs:
   observer-scenarios:
@@ -177,3 +178,84 @@ jobs:
         if: always()
         working-directory: ${{ runner.temp }}/recoveryguard-lab
         run: docker compose -p "$RG02_COMPOSE_PROJECT" -f docker-compose.rg02.yml down --volumes --remove-orphans
+
+  rg04-rg05-integration:
+    name: RG-04 and RG-05 live Product/Lab integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      LAB_SHA: ${{ env.LAB_SHA }}
+      P13_LIVE_COMPOSE_PROJECT: recoveryguard-p13-live
+      P13_LIVE_OUTPUT: /tmp/recoveryguard-p13-live
+    steps:
+      - name: Check out Product
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: product
+
+      - name: Check out pinned Lab
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: KrishCodesw/recoveryguard-lab
+          ref: ${{ env.LAB_SHA }}
+          path: product/.ci/recoveryguard-lab
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@dded0888837ed1f317902acf8a20df0ad188d165
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: product/pom.xml
+
+      - name: Verify exact Product and Lab revisions
+        working-directory: product
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .ci/recoveryguard-lab rev-parse HEAD)" = "$LAB_SHA"
+          mkdir -p "$P13_LIVE_OUTPUT"
+          printf 'product_sha=%s\\nlab_sha=%s\\n' "$GITHUB_SHA" "$LAB_SHA" > "$P13_LIVE_OUTPUT/revisions.txt"
+
+      - name: Build and test Product
+        working-directory: product
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Build Product CLI
+        working-directory: product
+        run: mvn --batch-mode --no-transfer-progress package -DskipTests
+
+      - name: Run live RG-04 and RG-05 Product integration
+        working-directory: product
+        env:
+          LAB_SHA: ${{ env.LAB_SHA }}
+        run: bash scripts/verify-rg04-rg05-product-integration.sh
+
+      - name: Preserve RG-04 and RG-05 Product and Lab evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: p13-rg04-rg05-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            /tmp/recoveryguard-p13-live
+            product/.ci/recoveryguard-lab/runs/p13-live
+          if-no-files-found: error
+          retention-days: 30
+
+  p13-complete:
+    name: P13 complete Level A integration gate
+    runs-on: ubuntu-latest
+    needs:
+      - observer-scenarios
+      - rg02-integration
+      - rg04-rg05-integration
+    steps:
+      - name: Record completed Level A scenario gate
+        run: |
+          {
+            echo "P13 Level A Product/Lab integration gate passed."
+            echo "Scenarios: RG-00, RG-01, RG-02, RG-04, RG-05, RG-06, RG-08."
+            echo "Product SHA: $GITHUB_SHA"
+            echo "Lab SHA: e1179c2add3d9a150f3493eca4a1eb29dd86e2c3"
+            echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } >> "$GITHUB_STEP_SUMMARY"
