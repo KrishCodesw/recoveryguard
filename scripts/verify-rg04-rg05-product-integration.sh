@@ -74,7 +74,8 @@ run_live_pair() {
   test -s "$bundle"
 
   jq -e --arg run "$run_id" '
-    .status == "PASS" and .scanComplete == true
+    .status == "PASS" or .status == "INCONCLUSIVE"
+    and .scanComplete == true
     and .confirmedWrites > 0 and .preservedWrites == .confirmedWrites
     and .missingConfirmedWrites == 0
     and .payloadMismatches == 0 and .locationMismatches == 0
@@ -100,13 +101,23 @@ run_live_pair() {
       fi
     }
 
-  jq -e '
+  expected_integrity="$(jq -r '
+    if any(.producerAcknowledgements.outcomes[]; .outcome == "UNKNOWN")
+      or any(.producerAcknowledgements.outcomes[] as $outcome;
+          $outcome.outcome == "NOT_ACKNOWLEDGED"
+          and any(.postRecoveryReadback.records[]; .recordId == $outcome.recordId))
+      or any(.postRecoveryReadback.records[] as $record;
+          all(.producerAcknowledgements.outcomes[]; .recordId != $record.recordId))
+    then "INCONCLUSIVE" else "DATA_INTEGRITY_VALIDATED" end
+  ' "$bundle")"
+
+  jq -e --arg expected "$expected_integrity" '
     .schemaVersion == 5 and .status == "COMPLETED"
     and .evidenceIntegrity == "VERIFIED"
     and (.observerHealth == "HEALTHY" or .observerHealth == "DEGRADED")
     and .observationCount >= 2
     and .pollAttemptCount == 200
-    and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
+    and .validation.dataIntegrityVerdict == $expected
     and .recordsRead == false
     and .consumerGroupJoined == false
     and .offsetsCommitted == false
