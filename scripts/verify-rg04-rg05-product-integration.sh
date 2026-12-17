@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+LAB_DIR="${LAB_DIR:-.ci/recoveryguard-lab}"
+PRODUCT_JAR="${PRODUCT_JAR:-target/recoveryguard-0.1.0-SNAPSHOT.jar}"
+OUTPUT_ROOT="${P13_LIVE_OUTPUT:-/tmp/recoveryguard-p13-live}"
+PROJECT="${P13_LIVE_COMPOSE_PROJECT:-recoveryguard-p13-live}"
+BOOTSTRAP="${P13_LIVE_BOOTSTRAP_SERVERS:-localhost:29101,localhost:29102,localhost:29103,localhost:29104,localhost:29105,localhost:29106}"
+LAB_OUTPUT="runs/p13-live"
+mkdir -p "$OUTPUT_ROOT" "$LAB_DIR/$LAB_OUTPUT/reports"
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+  docker compose --project-name "$PROJECT" -f "$LAB_DIR/docker-compose.rg02.yml" down --volumes --remove-orphans >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap cleanup EXIT
+
+[[ -d "$LAB_DIR" && -s "$PRODUCT_JAR" ]] || {
+  echo "Product JAR or pinned Lab checkout is missing." >&2
+  exit 2
+}
+test "$(git -C "$LAB_DIR" rev-parse HEAD)" = "$LAB_SHA"
+mvn --batch-mode --no-transfer-progress -f "$LAB_DIR/ground-truth/pom.xml" clean verify
+
+run_live_pair() {
+  local scenario="$1" run_id="$2" topic="$3" lab_script="$4"
+  shift 4
+  local report="$OUTPUT_ROOT/$run_id-product.json"
+  local database="$OUTPUT_ROOT/$run_id-product.db"
+  local bundle="$LAB_DIR/$LAB_OUTPUT/reports/$run_id-evidence.json"
+  local lab_report="$LAB_DIR/$LAB_OUTPUT/reports/$run_id-verification.json"
+  local observer_log="$OUTPUT_ROOT/$run_id-observer.log"
+  local lab_log="$OUTPUT_ROOT/$run_id-lab.log"
+  local observer_pid lab_pid observer_status lab_status
+
+  echo "Starting Product capture for $scenario before the Lab fault."
+  java -jar "$PRODUCT_JAR" --bootstrap-server "$BOOTSTRAP" \
+    --observations 200 --interval-ms 1000 --timeout-ms 5000 --deadline-ms 3600000 \
+    --database "$database" --report "$report" \
+    --record-evidence "$bundle" --expected-run-id "$run_id" \
+    >"$observer_log" 2>&1 &
+  observer_pid=$!
+
+  (
+    cd "$LAB_DIR"
+    "$@" bash "$lab_script" "$run_id" "$topic" "$LAB_OUTPUT"
+  ) >"$lab_log" 2>&1 &
+  lab_pid=$!
+
+  set +e
+  wait "$lab_pid"
+  lab_status=$?
+  wait "$observer_pid"
+  observer_status=$?
+  set -e
+
+  if [[ "$lab_status" -ne 0 ]]; then
+    cat "$lab_log" >&2
+    echo "$scenario Lab runner failed: $lab_status" >&2
+    return "$lab_status"
+  fi
+  if [[ "$observer_status" -ne 0 && "$observer_status" -ne 10 && "$observer_status" -ne 20 ]]; then
+    cat "$observer_log" >&2
+    echo "$scenario Product CLI failed: $observer_status" >&2
+    return "$observer_status"
+  fi
+
+  test -s "$report"
+  test -s "$database"
+  test -s "$lab_report"
+  test -s "$bundle"
+
+  jq -e --arg run "$run_id" '
+    .runId == $run and .status == "PASS"
+    and .scanComplete == true
+    and .missingConfirmedWrites == 0
+    and .payloadMismatches == 0
+    and .locationMismatches == 0
+  ' "$lab_report" >/dev/null
+
+  jq -e --arg run "$run_id" '
+    .schemaVersion == 1 and .runId == $run
+    and .producerAcknowledgements.complete == true
+    and .postRecoveryReadback.complete == true
+    and .producerAcknowledgements.sourceId != .postRecoveryReadback.sourceId
+  ' "$bundle" >/dev/null
+
+  jq -e '
+    .schemaVersion == 5 and .status == "COMPLETED"
+    and .evidenceIntegrity == "VERIFIED"
+    and .observerHealth == "HEALTHY"
+    and .observationCount >= 2
+    and .pollAttemptCount == 200
+    and .validation.dataIntegrityVerdict == "DATA_INTEGRITY_VALIDATED"
+    and .recordsRead == false
+    and .consumerGroupJoined == false
+    and .offsetsCommitted == false
+    and .kafkaStateChanged == false
+  ' "$report" >/dev/null
+
+  case "$scenario" in
+    RG-04)
+      jq -e '(.timeline | map(.signal) | index("QUORUM_LEADER_CHANGED")) != null' "$report" >/dev/null
+      ;;
+    RG-05)
+      jq -e '
+        (.timeline | map(.signal) | index("LEADER_CHANGED")) != null
+        and (.timeline | map(.signal) | index("ISR_CHANGED")) != null
+      ' "$report" >/dev/null
+      ;;
+  esac
+
+  cp "$lab_report" "$OUTPUT_ROOT/$run_id-lab-verification.json"
+  cp "$bundle" "$OUTPUT_ROOT/$run_id-lab-evidence.json"
+  echo "$scenario Product/Lab integration passed."
+}
+
+rg04_run="p13-rg04-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+rg04_topic="p13-recoveryguard-rg04-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+run_live_pair "RG-04" "$rg04_run" "$rg04_topic" "scripts/rg-04-controller-quorum-loss.sh" \
+  env RG04_COMPOSE_PROJECT="$PROJECT" RG04_KEEP_TOPOLOGY=1 \
+  RG04_RECORD_COUNT=5000 RG04_QUORUM_OUTAGE_SECONDS=12
+
+rg05_run="p13-rg05-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+rg05_topic="p13-recoveryguard-rg05-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}"
+run_live_pair "RG-05" "$rg05_run" "$rg05_topic" "scripts/rg-05-elr-aware-recovery.sh" \
+  env RG05_COMPOSE_PROJECT="$PROJECT" RG05_RECORD_COUNT=300
+
+echo "RG-04 and RG-05 Product/Lab integration passed."
