@@ -3,6 +3,7 @@ package com.recoveryguard.evidence;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -59,6 +60,39 @@ class RecoveryChangeDetectorTest {
         assertEquals(1, events.size());
         assertEquals(RecoverySignal.ISR_CHANGED, events.get(0).signal());
         assertEquals(Set.of(2, 3), events.get(0).affectedBrokerIds());
+    }
+
+    @Test
+    void detectsKRaftVoterLagIncreaseDuringQuorumRecovery() {
+        ClusterMetadataSnapshot before = quorumSnapshot(beforeTime,
+                Map.of(1, 0L, 2, 0L, 3, 0L));
+        ClusterMetadataSnapshot after = quorumSnapshot(afterTime,
+                Map.of(1, 0L, 2, 0L, 3, 2L));
+
+        var events = detector.detect(before, after);
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.QUORUM_REPLICA_LAG_CHANGED, events.get(0).signal());
+        assertEquals(Set.of(3), events.get(0).affectedBrokerIds());
+        assertTrue(events.get(0).affectedPartitions().isEmpty());
+    }
+
+    @Test
+    void doesNotInferVoterLagWhenEitherObservationHasUnknownLag() {
+        ClusterMetadataSnapshot before = quorumSnapshot(beforeTime,
+                Map.of(1, 0L, 2, 0L, 3, 0L));
+        List<QuorumReplicaEvidence> voters = List.of(
+                new QuorumReplicaEvidence(1, "dir-1", 100L, 0L, null, null),
+                new QuorumReplicaEvidence(2, "dir-2", 100L, 0L, null, null),
+                new QuorumReplicaEvidence(3, "dir-3", null, null, null, null));
+        MetadataQuorumEvidence quorum = new MetadataQuorumEvidence(afterTime,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                1, 7L, 100L, voters, List.of(), null);
+        ClusterMetadataSnapshot after = new ClusterMetadataSnapshot("cluster-1", afterTime,
+                Set.of(1, 2, 3), Map.of(), Map.of(),
+                FeatureMetadataEvidence.unavailable(afterTime, "feature metadata not requested"), quorum);
+
+        assertTrue(detector.detect(before, after).isEmpty());
     }
 
     @Test
@@ -142,6 +176,20 @@ class RecoveryChangeDetectorTest {
         assertEquals(1, events.size());
         assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
         assertEquals(Set.of(1), events.get(0).affectedBrokerIds());
+    }
+
+    private static ClusterMetadataSnapshot quorumSnapshot(
+            Instant time, Map<Integer, Long> lagByVoter) {
+        List<QuorumReplicaEvidence> voters = lagByVoter.entrySet().stream()
+                .map(entry -> new QuorumReplicaEvidence(entry.getKey(), "dir-" + entry.getKey(),
+                        100L - entry.getValue(), entry.getValue(), null, null))
+                .toList();
+        MetadataQuorumEvidence quorum = new MetadataQuorumEvidence(time,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                1, 7L, 100L, voters, List.of(), null);
+        return new ClusterMetadataSnapshot("cluster-1", time, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(time, "feature metadata not requested"),
+                quorum);
     }
 
     private static ClusterMetadataSnapshot snapshot(
