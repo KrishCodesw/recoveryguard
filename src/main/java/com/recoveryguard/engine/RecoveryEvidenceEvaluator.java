@@ -310,10 +310,6 @@ public final class RecoveryEvidenceEvaluator {
                         return true;
                     }
                 }
-            } else if (signal == RecoverySignal.LEADER_CHANGED) {
-                // A leader change is an observed partition transition. The final
-                // leader-in-ISR check separately validates the final metadata state.
-                return true;
             }
         }
 
