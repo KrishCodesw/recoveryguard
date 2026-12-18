@@ -33,7 +33,7 @@ import java.util.UUID;
  * starts, before accepting new work.</p>
  */
 public final class SQLiteEvidenceStore {
-    public static final int CURRENT_SCHEMA_VERSION = 4;
+    public static final int CURRENT_SCHEMA_VERSION = 5;
 
     private final Path databasePath;
     private final String jdbcUrl;
@@ -64,6 +64,8 @@ public final class SQLiteEvidenceStore {
                 statement.execute("""
                         CREATE TABLE IF NOT EXISTS investigations (
                             investigation_id TEXT PRIMARY KEY NOT NULL,
+                            capture_id TEXT,
+                            requested_observation_count INTEGER CHECK (requested_observation_count IS NULL OR requested_observation_count > 0),
                             cluster_id TEXT NOT NULL CHECK (length(trim(cluster_id)) > 0),
                             status TEXT NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'INTERRUPTED')),
                             created_at TEXT NOT NULL,
@@ -138,6 +140,7 @@ public final class SQLiteEvidenceStore {
                         )
                         """);
                 migrateTimelineEntryTypes(connection);
+                migrateInvestigationCaptureColumns(connection);
                 migrateInvestigationSchemaVersions(connection);
                 statement.execute("""
                         CREATE INDEX IF NOT EXISTS idx_timeline_entries_observation
@@ -249,9 +252,31 @@ public final class SQLiteEvidenceStore {
      */
     private static void migrateInvestigationSchemaVersions(Connection connection) throws SQLException {
         try (PreparedStatement statement = connection.prepareStatement(
-                "UPDATE investigations SET schema_version = ? WHERE schema_version = 3")) {
+                "UPDATE investigations SET schema_version = ? WHERE schema_version < ?")) {
             statement.setInt(1, CURRENT_SCHEMA_VERSION);
+            statement.setInt(2, CURRENT_SCHEMA_VERSION);
             statement.executeUpdate();
+        }
+    }
+
+    private static void migrateInvestigationCaptureColumns(Connection connection) throws SQLException {
+        addColumnIfMissing(connection, "investigations", "capture_id", "TEXT");
+        addColumnIfMissing(connection, "investigations", "requested_observation_count", "INTEGER");
+    }
+
+    private static void addColumnIfMissing(Connection connection, String table,
+                                           String column, String definition) throws SQLException {
+        try {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition)) {
+                statement.executeUpdate();
+            }
+        } catch (SQLException exception) {
+            String message = exception.getMessage();
+            if (message == null
+                    || !message.toLowerCase(java.util.Locale.ROOT).contains("duplicate column")) {
+                throw exception;
+            }
         }
     }
 
@@ -276,6 +301,41 @@ public final class SQLiteEvidenceStore {
             statement.setString(4, startedAt.toString());
             statement.setInt(5, CURRENT_SCHEMA_VERSION);
             statement.setString(6, productVersion);
+            statement.executeUpdate();
+            return id;
+        } catch (SQLException exception) {
+            throw new PersistenceException("Could not create investigation", exception);
+        }
+    }
+
+    /** Creates an investigation bound to the capture and requested poll scope. */
+    public UUID createInvestigation(UUID captureId, int requestedObservationCount,
+                                    String clusterId, Instant startedAt) {
+        Objects.requireNonNull(captureId, "captureId is required");
+        if (requestedObservationCount < 1) {
+            throw new IllegalArgumentException("requestedObservationCount must be positive");
+        }
+        if (clusterId == null || clusterId.isBlank() || startedAt == null) {
+            throw new IllegalArgumentException("clusterId and startedAt are required");
+        }
+        UUID id = UUID.randomUUID();
+        String sql = """
+                INSERT INTO investigations
+                (investigation_id, capture_id, requested_observation_count, cluster_id, status,
+                 created_at, started_at, completed_at, schema_version, product_version)
+                VALUES (?, ?, ?, ?, 'IN_PROGRESS', ?, ?, NULL, ?, ?)
+                """;
+        try (Connection connection = openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, id.toString());
+            statement.setString(2, captureId.toString());
+            statement.setInt(3, requestedObservationCount);
+            statement.setString(4, clusterId);
+            Instant now = Instant.now();
+            statement.setString(5, now.toString());
+            statement.setString(6, startedAt.toString());
+            statement.setInt(7, CURRENT_SCHEMA_VERSION);
+            statement.setString(8, productVersion);
             statement.executeUpdate();
             return id;
         } catch (SQLException exception) {
@@ -603,7 +663,8 @@ public final class SQLiteEvidenceStore {
 
     public InvestigationMetadata findInvestigation(UUID investigationId) {
         String sql = """
-                SELECT investigation_id, cluster_id, status, created_at, started_at,
+                SELECT investigation_id, capture_id, requested_observation_count,
+                       cluster_id, status, created_at, started_at,
                        completed_at, schema_version, product_version
                 FROM investigations WHERE investigation_id = ?
                 """;
@@ -617,6 +678,10 @@ public final class SQLiteEvidenceStore {
                 String completedAt = result.getString("completed_at");
                 return new InvestigationMetadata(
                         UUID.fromString(result.getString("investigation_id")),
+                        result.getString("capture_id") == null ? null
+                                : UUID.fromString(result.getString("capture_id")),
+                        result.getObject("requested_observation_count") == null ? null
+                                : ((Number) result.getObject("requested_observation_count")).intValue(),
                         result.getString("cluster_id"),
                         InvestigationStatus.valueOf(result.getString("status")),
                         Instant.parse(result.getString("created_at")),
