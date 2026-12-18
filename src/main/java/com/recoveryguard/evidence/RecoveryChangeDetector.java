@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -106,6 +107,22 @@ public final class RecoveryChangeDetector {
             events.add(event(current, RecoverySignal.QUORUM_VOTERS_CHANGED,
                     Set.of(), symmetricDifference(beforeVoters, afterVoters)));
         }
+
+        Map<Integer, Long> beforeLag = before.voters().stream()
+                .filter(replica -> replica.lagBehindLeader() != null)
+                .collect(java.util.stream.Collectors.toMap(
+                        QuorumReplicaEvidence::replicaId, QuorumReplicaEvidence::lagBehindLeader));
+        Map<Integer, Long> afterLag = after.voters().stream()
+                .filter(replica -> replica.lagBehindLeader() != null)
+                .collect(java.util.stream.Collectors.toMap(
+                        QuorumReplicaEvidence::replicaId, QuorumReplicaEvidence::lagBehindLeader));
+        beforeLag.forEach((replicaId, previousLag) -> {
+            Long currentLag = afterLag.get(replicaId);
+            if (currentLag != null && !previousLag.equals(currentLag)) {
+                events.add(event(current, RecoverySignal.QUORUM_REPLICA_LAG_CHANGED,
+                        Set.of(), Set.of(replicaId)));
+            }
+        });
     }
 
     private static void detectUnclassifiedChanges(

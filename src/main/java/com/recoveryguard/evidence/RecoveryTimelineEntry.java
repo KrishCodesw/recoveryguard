@@ -65,12 +65,14 @@ public record RecoveryTimelineEntry(
         }
         if (type == TimelineEntryType.QUORUM_EVENT
                 && event.signal() != RecoverySignal.QUORUM_LEADER_CHANGED
-                && event.signal() != RecoverySignal.QUORUM_VOTERS_CHANGED) {
+                && event.signal() != RecoverySignal.QUORUM_VOTERS_CHANGED
+                && event.signal() != RecoverySignal.QUORUM_REPLICA_LAG_CHANGED) {
             throw new IllegalArgumentException("QUORUM_EVENT must contain a quorum signal");
         }
         if (event != null
                 && (event.signal() == RecoverySignal.QUORUM_LEADER_CHANGED
-                        || event.signal() == RecoverySignal.QUORUM_VOTERS_CHANGED)
+                        || event.signal() == RecoverySignal.QUORUM_VOTERS_CHANGED
+                        || event.signal() == RecoverySignal.QUORUM_REPLICA_LAG_CHANGED)
                 && type != TimelineEntryType.QUORUM_EVENT) {
             throw new IllegalArgumentException("quorum signals require a quorum timeline entry");
         }

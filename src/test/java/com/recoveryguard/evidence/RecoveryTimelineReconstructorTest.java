@@ -118,6 +118,21 @@ class RecoveryTimelineReconstructorTest {
     }
 
     @Test
+    void reconstructsQuorumReplicaLagChangesAsQuorumEvents() {
+        var first = quorumLagSnapshot(t1, 0L);
+        var second = quorumLagSnapshot(t2, 2L);
+
+        RecoveryTimeline timeline = reconstructor.reconstruct(List.of(first, second));
+
+        assertEquals(3, timeline.entries().size());
+        assertEquals(TimelineEntryType.QUORUM_EVENT, timeline.entries().get(2).type());
+        assertEquals(RecoverySignal.QUORUM_REPLICA_LAG_CHANGED,
+                timeline.entries().get(2).event().signal());
+        assertEquals(Set.of(3), timeline.entries().get(2).event().affectedBrokerIds());
+        assertEquals(t2, timeline.entries().get(2).observedAt());
+    }
+
+    @Test
     void recordsTransitionFromKnownQuorumLeaderToNoKnownLeader() {
         var first = quorumSnapshot(t1, 1, List.of(1, 2));
         List<QuorumReplicaEvidence> voters = List.of(
@@ -147,6 +162,19 @@ class RecoveryTimelineReconstructorTest {
 
         assertEquals(2, timeline.entries().size());
         assertTrue(timeline.entries().stream().noneMatch(entry -> entry.event() != null));
+    }
+
+    private ClusterMetadataSnapshot quorumLagSnapshot(Instant time, long thirdLag) {
+        List<QuorumReplicaEvidence> voters = List.of(
+                new QuorumReplicaEvidence(1, "dir-1", 100L, 0L, null, null),
+                new QuorumReplicaEvidence(2, "dir-2", 100L, 0L, null, null),
+                new QuorumReplicaEvidence(3, "dir-3", 100L - thirdLag, thirdLag, null, null));
+        MetadataQuorumEvidence quorum = new MetadataQuorumEvidence(time,
+                MetadataQuorumEvidence.CollectionStatus.COLLECTED,
+                1, 7L, 100L, voters, List.of(), null);
+        return new ClusterMetadataSnapshot("cluster-1", time, Set.of(1, 2, 3), Map.of(),
+                Map.of(), FeatureMetadataEvidence.unavailable(time, "feature metadata not requested"),
+                quorum);
     }
 
     private ClusterMetadataSnapshot quorumSnapshot(Instant time, int leaderId, List<Integer> voterIds) {
