@@ -53,7 +53,7 @@ The Lab is an independent test system. Product accepts a supplied record-evidenc
 |---|---|
 | Observer command-line entry points | Run bounded Kafka metadata collection and produce JSON reports |
 | `KafkaMetadataSnapshotCollector` | Collect cluster, broker, topic, partition, feature, and KRaft quorum metadata through Kafka Admin APIs |
-| `RecoveryChangeDetector` | Detect classified broker, leader, and ISR changes between observations |
+| `RecoveryChangeDetector` | Detect broker, leader, ISR, KRaft quorum leader, voter-set, and voter-lag changes between observations |
 | `RecoveryTimelineReconstructor` | Build a deterministic timeline from observed snapshots and source results |
 | Poll-attempt and gap model | Record request attempts, source status, timing, and observation-gap findings |
 | `SQLiteEvidenceStore` | Persist investigations, snapshots, timeline entries, and poll evidence |

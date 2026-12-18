@@ -73,7 +73,7 @@ public final class RecoveryTimelineReconstructor {
                 TimelineEntryType type = switch (event.signal()) {
                     case BROKER_UNAVAILABLE, BROKER_AVAILABLE -> TimelineEntryType.BROKER_EVENT;
                     case LEADER_CHANGED, ISR_CHANGED -> TimelineEntryType.PARTITION_EVENT;
-                    case QUORUM_LEADER_CHANGED, QUORUM_VOTERS_CHANGED -> TimelineEntryType.QUORUM_EVENT;
+                    case QUORUM_LEADER_CHANGED, QUORUM_VOTERS_CHANGED, QUORUM_REPLICA_LAG_CHANGED -> TimelineEntryType.QUORUM_EVENT;
                     case UNCLASSIFIED_CHANGE -> TimelineEntryType.UNCLASSIFIED_CHANGE;
                 };
                 TimelineOrderingConfidence confidence = timestampRepeated
@@ -127,7 +127,8 @@ public final class RecoveryTimelineReconstructor {
             case ISR_CHANGED -> 3;
             case QUORUM_LEADER_CHANGED -> 4;
             case QUORUM_VOTERS_CHANGED -> 5;
-            case UNCLASSIFIED_CHANGE -> 6;
+            case QUORUM_REPLICA_LAG_CHANGED -> 6;
+            case UNCLASSIFIED_CHANGE -> 7;
         };
     }
 

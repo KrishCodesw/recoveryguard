@@ -1,17 +1,17 @@
 # RecoveryGuard Product / Lab compatibility
 
 **Status:** Limited to the exact tested revisions and Lab profiles below. This is not a production support statement.  
-**Review date:** 2026-12-16  
+**Review date:** 2026-12-17  
 **Scope:** Level A research-prototype integration evidence.
 
 ## Pinned source revisions
 
 | Component | Revision | Purpose |
 |---|---|---|
-| Product P13 integration head | [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717) | Product source checked out by P13 run [49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) |
-| Product main | [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362) | Current Product main baseline |
-| Lab | [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09) | Exact Lab revision pinned by the P13 workflow |
-| Current Lab main | [7eb5d054315ba1b1f4f7e21fac409a9c640df73d](https://github.com/KrishCodesw/recoveryguard-lab/commit/7eb5d054315ba1b1f4f7e21fac409a9c640df73d) | Current Lab baseline containing the RG-04/RG-05 runners and documentation |
+| Product P13 integration candidate | [P13 completion PR](https://github.com/KrishCodesw/recoveryguard/pull/39) | Candidate source. Full P13 CI result is pending; do not treat this revision as accepted yet. |
+| Product main | [3d4c9d7049f8d7403e4d3576fe600d26effdf85e](https://github.com/KrishCodesw/recoveryguard/commit/3d4c9d7049f8d7403e4d3576fe600d26effdf85e) | Product main baseline used to create the P13 candidate |
+| Lab | [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3) | Exact Lab revision pinned by the P13 candidate workflow; includes RG-04 topology preservation |
+| Current Lab main | [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3) | Current Lab main at this review |
 
 The P13 workflow checks out the Lab at the full commit SHA. It does not use a moving branch or tag.
 
@@ -24,7 +24,7 @@ The P13 workflow checks out the Lab at the full commit SHA. It does not use a mo
 | Product | Java 17, Maven |
 | Lab ground-truth recorder | Java 17, Maven |
 | RG-00, RG-01, RG-06, RG-08 | 3-node combined broker/controller KRaft Compose profile |
-| RG-02 | 3 dedicated controller nodes and 6 broker-only nodes; RF=3, min ISR=2 |
+| RG-02, RG-04, RG-05 | 3 dedicated controller nodes and 6 broker-only nodes; RF=3, min ISR=2 |
 
 This evidence does not establish compatibility with other Kafka versions or distributions, TLS/SASL profiles, Strimzi, Kubernetes, or customer topologies.
 
@@ -38,12 +38,12 @@ This evidence does not establish compatibility with other Kafka versions or dist
 | RG-06 | 5 isolated repetitions passed; each unknown outcome remained visible ([run 47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)) | 5 Product evaluations passed in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475). P13 current-code observer job was cancelled in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). |
 | RG-08 | 5 isolated repetitions passed; 75,000/75,000 confirmed writes preserved ([run 47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838)) | 5 Product comparisons passed in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604). P13 current-code observer job was cancelled in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). |
 | RG-03 | BLOCKED: separate data and metadata storage plus a controlled volume failure are not available | Not tested |
-| RG-04 | 3 isolated repetitions passed; evidence bundles retained ([Lab run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | Not tested |
-| RG-05 | 3 isolated network-isolation repetitions passed; ELR candidate election and ledger verification passed ([Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | Not tested |
+| RG-04 | 3 isolated repetitions passed; evidence bundles retained ([Lab run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | P13 candidate in [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39): live capture must detect a KRaft voter lag change and validate the independent Lab bundle. CI pending. |
+| RG-05 | 3 isolated network-isolation repetitions passed; ELR candidate election and ledger verification passed ([Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | P13 candidate in [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39): live capture must detect leader and ISR changes and validate the independent Lab bundle. CI pending. |
 | RG-07 | BLOCKED: independent physical or cloud failure domains are not available | Not tested |
 | RG-09 | BLOCKED: transactional workload, coordinator fault, and independent `read_committed` verifier are not available | Not tested |
 
-RG-04 and RG-05 are accepted Lab scenarios within their declared scopes. Product integration has not been run for either scenario. RG-02 evidence does not substitute for their separate tests.
+RG-04 and RG-05 are accepted Lab scenarios within their declared scopes. The P13 candidate adds live Product capture for both scenarios. Its CI result is pending. A Product integration pass requires the Product report to contain the required observed metadata transitions and a separate validated Lab record-evidence bundle. RG-02 evidence does not substitute for these tests.
 
 ## Negative evidence cases
 
@@ -57,4 +57,4 @@ Product tests reject malformed JSON, stale run IDs, incomplete evidence, mismatc
 - Product KRaft quorum integration on merge commit: [run 49321002306](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002306) — passed.
 - Product Security minimum on merge commit: [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947) — passed.
 
-Compatibility claims must be updated only after the relevant workflow and its required evidence have passed. See [Final Experiment Report](final-report.md) for scenario scope and limits.
+The P13 candidate workflow now runs RG-00, RG-01, RG-02, RG-04, RG-05, RG-06, and RG-08 against the pinned Lab revision. The complete run is pending. Do not mark any candidate scenario as Product-integrated until the workflow passes and its run link is recorded here. Compatibility claims must be updated only after the relevant workflow and its required evidence have passed. See [Final Experiment Report](final-report.md) for scenario scope and limits.

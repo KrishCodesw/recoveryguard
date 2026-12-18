@@ -279,14 +279,14 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 **Change-control rule:** All changes must use a short-lived branch and a pull request. Direct commits to `main` are not permitted.
 
-## 14. Current audit baseline — 2026-12-16
+## 14. Current audit baseline — 2026-12-17
 
 This section records current main revisions, the Lab commit pinned by P13, and the latest verified workflows. A cancelled or in-progress workflow is not a pass.
 
 Current source revisions:
-- Product main: [3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362](https://github.com/KrishCodesw/recoveryguard/commit/3a36eb3f6e7b9bd5ce5f94f837952bbf3a59a362).
-- Product source tested by P13: [2b234e724a4caadcf9fbf9970f5b5fd10c317717](https://github.com/KrishCodesw/recoveryguard/commit/2b234e724a4caadcf9fbf9970f5b5fd10c317717).
-- P13 pinned Lab: [599116fe715903177d48cbbea8a6e62d34bf9e09](https://github.com/KrishCodesw/recoveryguard-lab/commit/599116fe715903177d48cbbea8a6e62d34bf9e09). Current Lab main: [7eb5d054315ba1b1f4f7e21fac409a9c640df73d](https://github.com/KrishCodesw/recoveryguard-lab/commit/7eb5d054315ba1b1f4f7e21fac409a9c640df73d).
+- Product main: [3d4c9d7049f8d7403e4d3576fe600d26effdf85e](https://github.com/KrishCodesw/recoveryguard/commit/3d4c9d7049f8d7403e4d3576fe600d26effdf85e).
+- Product P13 integration candidate: [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39). The exact tested Product SHA is recorded by the candidate workflow.
+- P13 pinned Lab and current Lab main: [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3).
 
 ### Product repository
 
@@ -298,6 +298,7 @@ Current source revisions:
 - [x] Product Security minimum workflow passed on the P13 merge commit in [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947).
 - [x] P13 RG-02 three-run Product/Lab evidence comparison passed in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The run retained its RG-02 evidence artifact.
 - [ ] P13 RG-00, RG-01, RG-06, and RG-08 Product integration job was cancelled. See [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Cancellation is not a pass.
+- [ ] P13 complete seven-scenario integration is pending in [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39). The candidate workflow pins Lab commit `e1179c2add3d9a150f3493eca4a1eb29dd86e2c3`; no new Product integration pass is claimed until the full workflow succeeds and its run link is recorded in [compatibility.md](compatibility.md).
 - [ ] Post-merge Observer integration on Product main was cancelled before the Observer step completed. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198); the artifact is not a scenario pass.
 - [x] Historical Product/Lab integrations passed five RG-06 evaluations in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and five RG-08 comparisons in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604).
 - [ ] A stable public service API is not defined. The version 5 JSON report is a CLI contract, not a public API.
