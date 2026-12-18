@@ -127,6 +127,7 @@ public final class RecoveryCaptureMain {
                 if (poll.snapshot() != null) {
                     if (investigationId == null) {
                         investigationId = store.createInvestigation(
+                                captureId, options.observations(),
                                 poll.snapshot().clusterId(), poll.snapshot().observedAt());
                     }
                     store.appendObservation(investigationId, successfulSnapshots++, poll.snapshot());
@@ -246,6 +247,11 @@ public final class RecoveryCaptureMain {
             if (metadata.status() != InvestigationStatus.COMPLETED) {
                 throw new IllegalArgumentException("only completed investigations can be evaluated");
             }
+            if (metadata.captureId() != null
+                    && !metadata.captureId().equals(options.captureIdInput())) {
+                throw new IllegalArgumentException(
+                        "capture ID is not bound to the selected investigation");
+            }
             if (metadata.schemaVersion() != SQLiteEvidenceStore.CURRENT_SCHEMA_VERSION) {
                 throw new IllegalArgumentException("unsupported Product evidence schema version: "
                         + metadata.schemaVersion());
@@ -259,6 +265,9 @@ public final class RecoveryCaptureMain {
             if (attempts.isEmpty()) {
                 throw new IllegalArgumentException("capture ID has no poll-attempt evidence in this database");
             }
+            int expectedObservationCount = metadata.requestedObservationCount() == null
+                    ? attempts.size()
+                    : metadata.requestedObservationCount();
             LoadedRecordIntegrityEvidence recordEvidence = options.recordEvidence() == null ? null
                     : new JsonRecordIntegrityEvidenceSource().load(options.recordEvidence());
             if (recordEvidence != null) {
@@ -272,7 +281,7 @@ public final class RecoveryCaptureMain {
             List<ObservationGapFinding> gaps = ObservationGapAnalyzer.analyze(attempts, policy, evaluatedAt);
             List<CheckResult> checks = new RecoveryEvidenceEvaluator().evaluateWithObservationAttempts(
                     metadata.investigationId().toString(), metadata.clusterId(), true, true,
-                    attempts.size(), snapshots, timeline, recordEvidence, attempts, policy, evaluatedAt);
+                    expectedObservationCount, snapshots, timeline, recordEvidence, attempts, policy, evaluatedAt);
             VerdictResult validation = VerdictEngine.decide(checks);
             Report report = createReport(options.captureIdInput(), metadata, snapshots, timeline,
                     validation, attempts, gaps);
