@@ -108,6 +108,21 @@ class SQLiteEvidenceStoreTest {
     }
 
     @Test
+    void persistsCaptureIdentityAndRequestedObservationScope() {
+        SQLiteEvidenceStore store = newStore();
+        store.initialize();
+        UUID captureId = UUID.randomUUID();
+
+        UUID investigationId = store.createInvestigation(captureId, 20,
+                "cluster-bound", firstTime);
+
+        InvestigationMetadata metadata = store.findInvestigation(investigationId);
+        assertEquals(captureId, metadata.captureId());
+        assertEquals(20, metadata.requestedObservationCount());
+        assertEquals(SQLiteEvidenceStore.CURRENT_SCHEMA_VERSION, metadata.schemaVersion());
+    }
+
+    @Test
     void marksUnfinishedInvestigationsInterruptedAfterRestart() {
         SQLiteEvidenceStore firstProcess = newStore();
         firstProcess.initialize();

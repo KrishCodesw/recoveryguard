@@ -66,6 +66,24 @@ class RecoveryEvidenceEvaluatorTest {
     }
 
     @Test
+    void ordinaryLeaderChangeDoesNotProveRecovery() {
+        List<ClusterMetadataSnapshot> snapshots = List.of(
+                new ClusterMetadataSnapshot(CLUSTER_ID, FIRST_AT, Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                1, Set.of(1, 2, 3), Set.of(1, 2, 3)))),
+                new ClusterMetadataSnapshot(CLUSTER_ID, FINAL_AT, Set.of(1, 2, 3),
+                        Map.of(PARTITION, new PartitionMetadataSnapshot(
+                                2, Set.of(1, 2, 3), Set.of(1, 2, 3)))));
+        RecoveryTimeline timeline = new RecoveryTimelineReconstructor().reconstruct(snapshots);
+
+        VerdictResult result = decide(snapshots, timeline, true, 2, CLUSTER_ID);
+
+        assertEquals(Verdict.RECOVERY_NOT_OBSERVED, result.verdict());
+        assertEquals(Outcome.NOT_OBSERVED,
+                check(result, "RECOVERY_TRANSITION_OBSERVED").outcome());
+    }
+
+    @Test
     void leaderOutsideIsrProvesRecoveryFailureButNotDataLoss() {
         List<ClusterMetadataSnapshot> snapshots = snapshots(
                 CLUSTER_ID,
