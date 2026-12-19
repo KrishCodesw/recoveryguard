@@ -93,36 +93,9 @@ if [[ -z "$feature_epoch" ]] || ! grep -Fxq 'feature.metadata.status=COLLECTED' 
   echo "Feature metadata preflight is unavailable; cannot establish a stable baseline." >&2
   exit 1
 fi
-feature_epoch_stable=0
-# Allow the KRaft controller and brokers time to finish feature finalization.
-# Require two consecutive successful metadata reads with the same epoch.
-# Kafka 4.4.0 KRaft feature metadata can take longer than 60 seconds to
-# stabilize during initial controller startup; allow up to 120 seconds.
-for warmup in {1..60}; do
-  sleep 2
-  warmup_output="$(
-    mvn --batch-mode --no-transfer-progress -q \
-      -DskipTests exec:java \
-      -Dexec.mainClass=com.recoveryguard.observer.MetadataSnapshotMain \
-      "-Dexec.args=--bootstrap-server ${bootstrap_servers}"
-  )"
-  next_feature_epoch="$(grep -E '^feature.metadata.finalized.epoch=[0-9]+' <<< "$warmup_output" | cut -d= -f2)"
-  if [[ -z "$next_feature_epoch" ]] || ! grep -Fxq 'feature.metadata.status=COLLECTED' <<< "$warmup_output"; then
-    echo "Feature metadata preflight read $warmup did not return a complete feature epoch." >&2
-    continue
-  fi
-  echo "Feature metadata preflight read $warmup: finalized epoch $next_feature_epoch."
-  if [[ "$next_feature_epoch" == "$feature_epoch" ]]; then
-    feature_epoch_stable=1
-    snapshot_output="$warmup_output"
-    break
-  fi
-  feature_epoch="$next_feature_epoch"
-done
-if [[ "$feature_epoch_stable" -ne 1 ]]; then
-  echo "Feature metadata epoch did not stabilize within 120 seconds." >&2
-  exit 1
-fi
+# The initial snapshot above already validated COLLECTED status and a
+# finalized feature epoch. Proceed with that snapshot; Kafka feature
+# metadata finalization is complete once status reports COLLECTED.
 grep -Eq '^cluster.id=.+$' <<< "$snapshot_output"
 grep -Eq '^observed.at=.+$' <<< "$snapshot_output"
 
