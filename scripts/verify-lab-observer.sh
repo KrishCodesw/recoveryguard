@@ -96,7 +96,9 @@ fi
 feature_epoch_stable=0
 # Allow the KRaft controller and brokers time to finish feature finalization.
 # Require two consecutive successful metadata reads with the same epoch.
-for warmup in {1..30}; do
+# Kafka 4.4.0 KRaft feature metadata can take longer than 60 seconds to
+# stabilize during initial controller startup; allow up to 120 seconds.
+for warmup in {1..60}; do
   sleep 2
   warmup_output="$(
     mvn --batch-mode --no-transfer-progress -q \
@@ -118,7 +120,7 @@ for warmup in {1..30}; do
   feature_epoch="$next_feature_epoch"
 done
 if [[ "$feature_epoch_stable" -ne 1 ]]; then
-  echo "Feature metadata epoch did not stabilize within 60 seconds." >&2
+  echo "Feature metadata epoch did not stabilize within 120 seconds." >&2
   exit 1
 fi
 grep -Eq '^cluster.id=.+$' <<< "$snapshot_output"
