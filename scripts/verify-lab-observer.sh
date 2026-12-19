@@ -499,7 +499,11 @@ jq -e '
   and .consumerGroupJoined == false
   and .offsetsCommitted == false
   and .kafkaStateChanged == false
-' "$capture_dir/rg01-validated-report.json" >/dev/null
+' "$capture_dir/rg01-validated-report.json" || {
+    echo "RG-01 validated capture jq check failed. Report content:" >&2
+    cat "$capture_dir/rg01-validated-report.json" >&2
+    exit 1
+}
 
 echo "RG-01 Product check passed: follower outage observed, ISR restored, and independent record evidence validated."
 
