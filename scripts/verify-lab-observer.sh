@@ -312,7 +312,11 @@ jq -e '
   and ([.timeline[] | select(.signal == "LEADER_CHANGED")] | length) >= 1
   and ([.validation.checkEvaluations[] |
        select(.checkId == "RECOVERY_TRANSITION_OBSERVED" and .outcome == "PASS")] | length) == 1
-' "$capture_dir/failure.json" >/dev/null
+' "$capture_dir/failure.json" || {
+    echo "RG-00 failure capture jq check failed. Report content:" >&2
+    cat "$capture_dir/failure.json" >&2
+    exit 1
+}
 
 echo "Repeatability and controlled leader-failure observation checks passed."
 
@@ -330,7 +334,11 @@ jq -e '
   and .confirmedWrites == 200
   and .preservedWrites == 200
   and .missingConfirmedWrites == 0
-' "$record_report" >/dev/null
+' "$record_report" || {
+    echo "RG-00 record evidence verification jq check failed. Report content:" >&2
+    cat "$record_report" >&2
+    exit 1
+}
 
 # Run a fresh metadata capture and provide the Lab bundle as an external source.
 mvn --batch-mode --no-transfer-progress -q \
