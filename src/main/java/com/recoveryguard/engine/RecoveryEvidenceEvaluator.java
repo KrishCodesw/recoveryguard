@@ -199,7 +199,7 @@ public final class RecoveryEvidenceEvaluator {
             boolean dependent = check.kind() == Kind.RECOVERY_PROOF
                     || check.checkId().equals("EVIDENCE_OBSERVATION_COVERAGE")
                     || check.checkId().equals("UNCLASSIFIED_METADATA_CHANGE");
-            if (dependent && check.outcome() != Outcome.VIOLATION_PROVEN
+            if (dependent && !findings.isEmpty() && check.outcome() != Outcome.VIOLATION_PROVEN
                     && check.outcome() != Outcome.ERROR && check.outcome() != Outcome.WARN) {
                 List<String> evidence = new ArrayList<>(check.evidenceRefs());
                 evidence.addAll(refs);
