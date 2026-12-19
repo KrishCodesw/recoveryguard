@@ -275,7 +275,7 @@ java -jar "$lab_dir/ground-truth/target/ground-truth-0.1.0-SNAPSHOT.jar" produce
 mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
-  "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 120 --interval-ms 500 --timeout-ms 30000 --database ${capture_dir}/failure.db --report ${capture_dir}/failure.json" \
+  "-Dexec.args=--bootstrap-server ${failure_bootstrap_servers} --observations 200 --interval-ms 1000 --timeout-ms 30000 --database ${capture_dir}/failure.db --report ${capture_dir}/failure.json" \
   > "$capture_dir/failure-capture.log" 2>&1 &
 capture_pid=$!
 sleep 2
