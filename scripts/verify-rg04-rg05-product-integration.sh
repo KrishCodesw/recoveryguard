@@ -139,13 +139,15 @@ run_live_pair() {
     }
 
   expected_integrity="$(jq -r '
-    if any(.producerAcknowledgements.outcomes[]; .outcome == "UNKNOWN")
-      or any(.producerAcknowledgements.outcomes[] as $outcome;
-          $outcome.outcome == "NOT_ACKNOWLEDGED"
-          and any(.postRecoveryReadback.records[]; .recordId == $outcome.recordId))
-      or any(.postRecoveryReadback.records[] as $record;
-          all(.producerAcknowledgements.outcomes[]; .recordId != $record.recordId))
-    then "INCONCLUSIVE" else "DATA_INTEGRITY_VALIDATED" end
+    [.producerAcknowledgements.outcomes[].recordId] as $outcomeIds
+    | [.postRecoveryReadback.records[].recordId] as $readbackIds
+    | if any(.producerAcknowledgements.outcomes[]; .outcome == "UNKNOWN")
+      then "INCONCLUSIVE"
+      elif any(.producerAcknowledgements.outcomes[]; .outcome == "NOT_ACKNOWLEDGED" and (.recordId as $rid | $readbackIds | index($rid) != null))
+      then "INCONCLUSIVE"
+      elif any(.postRecoveryReadback.records[]; .recordId as $rid | $outcomeIds | index($rid) == null)
+      then "INCONCLUSIVE"
+      else "DATA_INTEGRITY_VALIDATED" end
   ' "$bundle")"
 
   jq -e --arg expected "$expected_integrity" '

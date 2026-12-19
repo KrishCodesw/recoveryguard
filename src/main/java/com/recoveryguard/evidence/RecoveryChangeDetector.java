@@ -154,15 +154,6 @@ public final class RecoveryChangeDetector {
             }
         }
 
-        if (featureMetadataChanged(previous.featureMetadataEvidence(), current.featureMetadataEvidence())) {
-            // Feature metadata is cluster-scoped. Preserve all brokers and partitions
-            // as context, without claiming which broker caused the change.
-            changedBrokers.addAll(previous.brokerIds());
-            changedBrokers.addAll(current.brokerIds());
-            changedPartitions.addAll(previous.partitions().keySet());
-            changedPartitions.addAll(current.partitions().keySet());
-        }
-
         if (!changedPartitions.isEmpty() || !changedBrokers.isEmpty()) {
             events.add(event(current, RecoverySignal.UNCLASSIFIED_CHANGE,
                     changedPartitions, changedBrokers));
