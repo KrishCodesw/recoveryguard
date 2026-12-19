@@ -638,7 +638,11 @@ for attempt in 1 2 3 4 5; do
     and .consumerGroupJoined == false
     and .offsetsCommitted == false
     and .kafkaStateChanged == false
-  ' "$rg08_report" >/dev/null
+  ' "$rg08_report" || {
+    echo "RG-08 Product check $attempt/5 jq check failed. Report content:" >&2
+    cat "$rg08_report" >&2
+    exit 1
+  }
 
   echo "RG-08 Product check $attempt/5 passed: Lab saw ISR 3->2->3; Product saw no transition between sparse snapshots."
   delete_lab_topic "$rg08_topic"
