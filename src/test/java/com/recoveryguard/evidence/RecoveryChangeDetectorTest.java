@@ -192,6 +192,48 @@ class RecoveryChangeDetectorTest {
         assertEquals(Set.of(1), events.get(0).affectedBrokerIds());
     }
 
+    @Test
+    void detectsCollectedFeatureValueAndFinalizedEpochChangesAsUnclassified() {
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 2,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 3, (short) 1, (short) 2)), 8L, null);
+        ClusterMetadataSnapshot before = featureSnapshot(beforeTime, beforeFeatures);
+        ClusterMetadataSnapshot after = featureSnapshot(afterTime, afterFeatures);
+
+        var events = detector.detect(before, after);
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+        assertTrue(events.get(0).affectedPartitions().isEmpty());
+        assertTrue(events.get(0).affectedBrokerIds().isEmpty());
+    }
+
+    @Test
+    void ignoresFeatureSourceNodeChangesWhenCollectedValuesAreEqual() {
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 2,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+
+        assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures)).isEmpty());
+    }
+
+    private static ClusterMetadataSnapshot featureSnapshot(
+            Instant time, FeatureMetadataEvidence features) {
+        return new ClusterMetadataSnapshot("cluster-1", time, Set.of(1, 2), Map.of(), Map.of(),
+                features, MetadataQuorumEvidence.unavailable(time, "not collected"));
+    }
+
     private static ClusterMetadataSnapshot quorumSnapshot(
             Instant time, Map<Integer, Long> lagByVoter) {
         List<QuorumReplicaEvidence> voters = lagByVoter.entrySet().stream()
