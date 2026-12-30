@@ -94,7 +94,8 @@ The detector audit covers every field in the current immutable snapshot model.
 | partition `lastKnownEligibleLeaderReplicaIds` | No last-known ELR-change detector | `UNCLASSIFIED_CHANGE` |
 | feature evidence `sourceNodeId` | The Admin API does not expose the automatically selected response node | No event by itself; may be unknown |
 | feature evidence `status` | Collection-status transition | `UNCLASSIFIED_CHANGE` |
-| feature evidence `features` | Collected feature values differ | `UNCLASSIFIED_CHANGE` |
+| feature evidence `features.finalized` | Cluster-wide finalized feature levels differ | `UNCLASSIFIED_CHANGE` |
+| feature evidence `features.supported` | Supported ranges differ for the same known responding broker | `UNCLASSIFIED_CHANGE`; otherwise no event because the source cannot be attributed |
 | feature evidence `finalizedFeaturesEpoch` | Kafka metadata-image offset/freshness token differs | No event by itself; retained in adjacent snapshots |
 | feature evidence `error` | Error detail changes without a status transition | No event by itself |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |

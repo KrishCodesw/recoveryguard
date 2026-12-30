@@ -204,7 +204,55 @@ class RecoveryChangeDetectorTest {
     }
 
     @Test
-    void detectsCollectedFeatureValueChangesAsUnclassified() {
+    void detectsFinalizedFeatureLevelChangesAsUnclassified() {
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, null,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, null,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 3, (short) 1, (short) 2)), 8L, null);
+
+        var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures));
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+    }
+
+    @Test
+    void ignoresSupportedFeatureRangeChangesWhenAutomaticSourceNodeIsUnknown() {
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, null,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, null,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 8L, null);
+
+        assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures)).isEmpty());
+    }
+
+    @Test
+    void ignoresSupportedFeatureRangeChangesWhenSourceNodeChanges() {
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 2,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 8L, null);
+
+        assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures)).isEmpty());
+    }
+
+    @Test
+    void detectsSupportedFeatureRangeChangesFromTheSameKnownSourceNode() {
         FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
@@ -212,7 +260,7 @@ class RecoveryChangeDetectorTest {
         FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
-                        (short) 1, (short) 3, (short) 1, (short) 1)), 7L, null);
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 8L, null);
 
         var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
                 featureSnapshot(afterTime, afterFeatures));
