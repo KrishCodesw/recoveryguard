@@ -21,7 +21,7 @@ Each partition entry records:
 - Eligible Leader Replica (ELR) candidate broker IDs; and
 - last-known ELR candidate broker IDs.
 
-The snapshot also stores `DescribeFeatures` evidence. This includes supported feature ranges for the selected source broker, finalized feature ranges for the cluster, the source broker ID, the observation time, the finalized feature epoch, and a collection status.
+The snapshot also stores `DescribeFeatures` evidence. This includes supported feature ranges for the responding broker or controller, finalized feature ranges for the cluster, the observation time, the finalized feature epoch, and a collection status. RecoveryGuard uses Kafka Admin's automatic node selection so an unavailable broker does not block this request while another broker or controller is available. Kafka does not expose the responding node ID for this request; `sourceNodeId` is therefore unknown and is stored as null.
 
 The snapshot also stores KRaft metadata quorum evidence from the read-only
 `Admin.describeMetadataQuorum()` API. It records the observed leader ID and
@@ -92,7 +92,7 @@ The detector audit covers every field in the current immutable snapshot model.
 | partition `isrIds` | ISR detector | `ISR_CHANGED` |
 | partition `eligibleLeaderReplicaIds` | No ELR-change detector | `UNCLASSIFIED_CHANGE` |
 | partition `lastKnownEligibleLeaderReplicaIds` | No last-known ELR-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `sourceNodeId` | Source selection is not a semantic change when collected values and epoch are unchanged | No event by itself |
+| feature evidence `sourceNodeId` | The Admin API does not expose the automatically selected response node | No event by itself; may be unknown |
 | feature evidence `status` | Collection-status transition | `UNCLASSIFIED_CHANGE` |
 | feature evidence `features` | Collected feature values differ | `UNCLASSIFIED_CHANGE` |
 | feature evidence `finalizedFeaturesEpoch` | Kafka metadata-image offset/freshness token differs | No event by itself; retained in adjacent snapshots |

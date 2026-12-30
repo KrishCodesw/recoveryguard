@@ -193,6 +193,17 @@ class RecoveryChangeDetectorTest {
     }
 
     @Test
+    void acceptsCollectedFeatureEvidenceWhenKafkaDoesNotExposeTheSourceNode() {
+        FeatureMetadataEvidence evidence = new FeatureMetadataEvidence(beforeTime, null,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED,
+                Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
+
+        assertNull(evidence.sourceNodeId());
+        assertEquals(FeatureMetadataEvidence.CollectionStatus.COLLECTED, evidence.status());
+    }
+
+    @Test
     void detectsCollectedFeatureValueChangesAsUnclassified() {
         FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,

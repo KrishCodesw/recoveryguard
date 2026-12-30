@@ -294,6 +294,8 @@ class KafkaMetadataSnapshotCollectorTest {
                 .collectWithEvidence(clientProperties(), 500, 0);
 
         assertNotNull(result.snapshot());
+        assertNull(result.snapshot().featureMetadataEvidence().sourceNodeId(),
+                "automatic DescribeFeatures selection must not invent a source node ID");
         assertEquals(com.recoveryguard.evidence.ObservationPollAttempt.Status.PARTIAL,
                 result.attempt().status());
         assertTrue(result.attempt().sources().stream().anyMatch(source ->
@@ -305,7 +307,7 @@ class KafkaMetadataSnapshotCollectorTest {
     void preservesFeatureRequestDurationAfterTransientRetryFailure() throws Exception {
         AtomicInteger featureCalls = new AtomicInteger();
         FakeAdmin fake = new FakeAdmin() {
-            @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata(int nodeId) {
+            @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata() {
                 if (featureCalls.incrementAndGet() == 1) {
                     throw new DisconnectException("temporary feature request disconnect");
                 }
@@ -648,7 +650,7 @@ class KafkaMetadataSnapshotCollectorTest {
                 java.util.Collection<String> names) {
             return KafkaFuture.completedFuture(Map.of());
         }
-        @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata(int nodeId) {
+        @Override public KafkaFuture<org.apache.kafka.clients.admin.FeatureMetadata> featureMetadata() {
             return KafkaFuture.completedFuture(null);
         }
         @Override public KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant at) {

@@ -72,7 +72,7 @@ public final class KafkaMetadataSnapshotCollector {
         org.apache.kafka.common.KafkaFuture<Collection<Node>> nodes();
         org.apache.kafka.common.KafkaFuture<Set<String>> topicNames();
         org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(Collection<String> names);
-        org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId);
+        org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata();
         org.apache.kafka.common.KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant observedAt);
         void close(Duration timeout);
     }
@@ -99,8 +99,8 @@ public final class KafkaMetadataSnapshotCollector {
         }
         @Override public org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(
                 Collection<String> names) { return delegate.describeTopics(names).allTopicNames(); }
-        @Override public org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata(int nodeId) {
-            return delegate.describeFeatures(new DescribeFeaturesOptions().nodeId(nodeId)).featureMetadata();
+        @Override public org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata() {
+            return delegate.describeFeatures(new DescribeFeaturesOptions()).featureMetadata();
         }
         @Override public org.apache.kafka.common.KafkaFuture<MetadataQuorumEvidence> metadataQuorum(
                 Instant observedAt) {
@@ -319,7 +319,7 @@ public final class KafkaMetadataSnapshotCollector {
 
             Instant observedAt = Instant.now();
             FeatureMetadataEvidence featureEvidence = collectFeatureMetadata(
-                    admin, nodes, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
+                    admin, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             MetadataQuorumEvidence quorumEvidence = collectMetadataQuorum(
                     admin, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             try {
@@ -438,26 +438,16 @@ public final class KafkaMetadataSnapshotCollector {
     }
 
     private static FeatureMetadataEvidence collectFeatureMetadata(
-            AdminApi admin, Collection<Node> nodes, Instant observedAt, int timeoutMs,
+            AdminApi admin, Instant observedAt, int timeoutMs,
             List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
             throws InterruptedException {
-        Node source = nodes.stream()
-                .filter(node -> node != null)
-                .min(java.util.Comparator.comparingInt(Node::id))
-                .orElse(null);
-        if (source == null) {
-            String detail = "No broker node was available for DescribeFeatures";
-            if (sourceResults != null) {
-                sourceResults.add(new ObservationSourceResult("feature-metadata",
-                        ObservationSourceResult.Status.UNAVAILABLE, null, detail));
-            }
-            return FeatureMetadataEvidence.unavailable(observedAt, detail);
-        }
-
         try {
+            // Do not pin this request to a broker ID from cluster metadata.
+            // That broker can be offline while other brokers remain available.
+            // Kafka's default Admin provider selects an available broker/controller.
             FeatureMetadata metadata = await(
-                    "feature-metadata", "describeFeatures.node-" + source.id(),
-                    () -> admin.featureMetadata(source.id()),
+                    "feature-metadata", "describeFeatures",
+                    admin::featureMetadata,
                     timeoutMs, deadlineNanos, sourceResults, attemptIndex);
             if (metadata.supportedFeatures() == null || metadata.finalizedFeatures() == null
                     || metadata.supportedFeatures().size() > MAX_FEATURES_PER_SNAPSHOT
@@ -478,7 +468,8 @@ public final class KafkaMetadataSnapshotCollector {
                         supported == null ? null : supported.supportedMaxVersion(),
                         range.minVersionLevel(), range.maxVersionLevel()));
             }
-            return new FeatureMetadataEvidence(observedAt, source.id(),
+            // Kafka's automatic node selection does not expose the responding node ID.
+            return new FeatureMetadataEvidence(observedAt, null,
                     FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                     features, metadata.finalizedFeaturesEpoch().orElse(null), null);
         } catch (ExecutionException | TimeoutException | RuntimeException exception) {
@@ -486,7 +477,7 @@ public final class KafkaMetadataSnapshotCollector {
             String reason = cause.getClass().getSimpleName() + ": "
                     + (SensitiveValueRedactor.redactText(cause.getMessage()) == null ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage()));
             markSourceFailed(sourceResults, "feature-metadata", reason);
-            return FeatureMetadataEvidence.error(observedAt, source.id(), reason);
+            return FeatureMetadataEvidence.error(observedAt, reason);
         }
     }
 
