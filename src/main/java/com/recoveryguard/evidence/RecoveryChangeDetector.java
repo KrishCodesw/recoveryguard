@@ -154,7 +154,9 @@ public final class RecoveryChangeDetector {
             }
         }
 
-        if (!changedPartitions.isEmpty() || !changedBrokers.isEmpty()) {
+        boolean featureChanged = featureMetadataChanged(
+                previous.featureMetadataEvidence(), current.featureMetadataEvidence());
+        if (!changedPartitions.isEmpty() || !changedBrokers.isEmpty() || featureChanged) {
             events.add(event(current, RecoverySignal.UNCLASSIFIED_CHANGE,
                     changedPartitions, changedBrokers));
         }
@@ -162,11 +164,14 @@ public final class RecoveryChangeDetector {
 
     private static boolean featureMetadataChanged(
             FeatureMetadataEvidence before, FeatureMetadataEvidence after) {
-        return !Objects.equals(before.sourceNodeId(), after.sourceNodeId())
-                || before.status() != after.status()
-                || !before.features().equals(after.features())
-                || !Objects.equals(before.finalizedFeaturesEpoch(), after.finalizedFeaturesEpoch())
-                || !Objects.equals(before.error(), after.error());
+        if (before.status() != after.status()) {
+            return true;
+        }
+        if (before.status() != FeatureMetadataEvidence.CollectionStatus.COLLECTED) {
+            return false;
+        }
+        return !before.features().equals(after.features())
+                || !Objects.equals(before.finalizedFeaturesEpoch(), after.finalizedFeaturesEpoch());
     }
 
     private static Set<PartitionRef> partitionsAssignedTo(
