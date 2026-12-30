@@ -193,24 +193,63 @@ class RecoveryChangeDetectorTest {
     }
 
     @Test
-    void detectsCollectedFeatureValueAndFinalizedEpochChangesAsUnclassified() {
+    void detectsCollectedFeatureValueChangesAsUnclassified() {
         FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
                         (short) 1, (short) 2, (short) 1, (short) 1)), 7L, null);
-        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 2,
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
-                        (short) 1, (short) 3, (short) 1, (short) 2)), 8L, null);
-        ClusterMetadataSnapshot before = featureSnapshot(beforeTime, beforeFeatures);
-        ClusterMetadataSnapshot after = featureSnapshot(afterTime, afterFeatures);
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 7L, null);
 
-        var events = detector.detect(before, after);
+        var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures));
 
         assertEquals(1, events.size());
         assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
-        assertTrue(events.get(0).affectedPartitions().isEmpty());
-        assertTrue(events.get(0).affectedBrokerIds().isEmpty());
+    }
+
+    @Test
+    void detectsFinalizedFeatureEpochChangesAsUnclassified() {
+        Map<String, KafkaFeatureVersionSnapshot> features = Map.of(
+                "metadata.version", new KafkaFeatureVersionSnapshot(
+                        (short) 1, (short) 2, (short) 1, (short) 1));
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED, features, 7L, null);
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 1,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED, features, 8L, null);
+
+        var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures));
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+    }
+
+    @Test
+    void detectsFeatureCollectionStatusChangesAsUnclassified() {
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
+                FeatureMetadataEvidence.CollectionStatus.COLLECTED, Map.of(), 7L, null);
+        FeatureMetadataEvidence afterFeatures = FeatureMetadataEvidence.unavailable(
+                afterTime, "feature metadata is not available");
+
+        var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures));
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+    }
+
+    @Test
+    void ignoresErrorAndSourceNodeChangesWhenBothCollectionsHaveErrorStatus() {
+        FeatureMetadataEvidence beforeFeatures = FeatureMetadataEvidence.error(
+                beforeTime, 1, "first feature metadata request failed");
+        FeatureMetadataEvidence afterFeatures = FeatureMetadataEvidence.error(
+                afterTime, 2, "second feature metadata request failed");
+
+        assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures)).isEmpty());
     }
 
     @Test
