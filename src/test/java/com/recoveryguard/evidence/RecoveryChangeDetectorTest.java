@@ -230,7 +230,7 @@ class RecoveryChangeDetectorTest {
         FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, null,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
-                        (short) 1, (short) 3, (short) 1, (short) 1)), 8L, null);
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 7L, null);
 
         assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
                 featureSnapshot(afterTime, afterFeatures)).isEmpty());
@@ -245,7 +245,7 @@ class RecoveryChangeDetectorTest {
         FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 2,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
-                        (short) 1, (short) 3, (short) 1, (short) 1)), 8L, null);
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 7L, null);
 
         assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
                 featureSnapshot(afterTime, afterFeatures)).isEmpty());
@@ -260,7 +260,7 @@ class RecoveryChangeDetectorTest {
         FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED,
                 Map.of("metadata.version", new KafkaFeatureVersionSnapshot(
-                        (short) 1, (short) 3, (short) 1, (short) 1)), 8L, null);
+                        (short) 1, (short) 3, (short) 1, (short) 1)), 7L, null);
 
         var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
                 featureSnapshot(afterTime, afterFeatures));
