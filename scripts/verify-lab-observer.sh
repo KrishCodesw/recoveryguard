@@ -86,42 +86,11 @@ snapshot_output="$(
 )"
 printf '%s\n' "$snapshot_output"
 
-# Kafka can report COLLECTED feature metadata while the KRaft cluster is
-# still advancing its finalized feature epoch. Wait for two consecutive
-# successful Admin API snapshots with the same epoch before using this
-# snapshot as the baseline for recovery and repeatability checks.
-feature_epoch="$(grep -E '^feature.metadata.finalized.epoch=[0-9]+$' <<< "$snapshot_output" | cut -d= -f2)"
-if [[ -z "$feature_epoch" ]] || ! grep -Fxq 'feature.metadata.status=COLLECTED' <<< "$snapshot_output"; then
-  echo "Feature metadata preflight is unavailable; cannot establish a stable baseline." >&2
+if ! grep -Fxq 'feature.metadata.status=COLLECTED' <<< "$snapshot_output"; then
+  echo "Feature metadata preflight is unavailable; cannot establish a baseline." >&2
   exit 1
 fi
-
-feature_epoch_stable=0
-for warmup in {1..30}; do
-  sleep 2
-  warmup_output="$(mvn --batch-mode --no-transfer-progress -q -DskipTests exec:java -Dexec.mainClass=com.recoveryguard.observer.MetadataSnapshotMain "-Dexec.args=--bootstrap-server ${bootstrap_servers}")"
-  next_feature_epoch="$(grep -E '^feature.metadata.finalized.epoch=[0-9]+$' <<< "$warmup_output" | cut -d= -f2 || true)"
-  if [[ -z "$next_feature_epoch" ]] || ! grep -Fxq 'feature.metadata.status=COLLECTED' <<< "$warmup_output"; then
-    feature_epoch=""
-    continue
-  fi
-  if [[ -n "$feature_epoch" && "$next_feature_epoch" == "$feature_epoch" ]]; then
-    feature_epoch_stable=1
-    snapshot_output="$warmup_output"
-    break
-  fi
-  if [[ -n "$feature_epoch" ]]; then
-    echo "Kafka finalized feature epoch changed during startup: ${feature_epoch} -> ${next_feature_epoch}; waiting for stability."
-  fi
-  feature_epoch="$next_feature_epoch"
-  snapshot_output="$warmup_output"
-done
-
-if [[ "$feature_epoch_stable" -ne 1 ]]; then
-  echo "Kafka feature metadata did not reach a stable finalized epoch within 60 seconds." >&2
-  exit 1
-fi
-echo "Feature metadata baseline is stable at finalized epoch ${feature_epoch}."
+echo "Feature metadata baseline collected; finalized feature epoch is retained as evidence."
 
 grep -Eq '^cluster.id=.+$' <<< "$snapshot_output"
 grep -Eq '^observed.at=.+$' <<< "$snapshot_output"

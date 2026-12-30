@@ -57,7 +57,7 @@ The `FeatureMetadataEvidence` status is `COLLECTED`, `UNAVAILABLE`, or `ERROR`. 
 
 The snapshot model is immutable. The ISR set, ELR candidate sets, and last-known ELR candidate sets must be subsets of the assigned replica set. A leader, when present, must be one of the assigned replicas. Broker rack labels are recorded only for brokers whose metadata includes a non-empty rack value.
 
-A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range and epoch are cluster-level evidence.
+A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range and epoch are cluster-level evidence. In KRaft, Kafka derives the finalized feature epoch from the metadata image's highest offset. Normal metadata writes can advance this value while finalized feature levels remain unchanged. RecoveryGuard retains the epoch as source evidence but does not treat an epoch-only change as a feature change.
 
 ## 3. Change detection
 
@@ -95,7 +95,7 @@ The detector audit covers every field in the current immutable snapshot model.
 | feature evidence `sourceNodeId` | Source selection is not a semantic change when collected values and epoch are unchanged | No event by itself |
 | feature evidence `status` | Collection-status transition | `UNCLASSIFIED_CHANGE` |
 | feature evidence `features` | Collected feature values differ | `UNCLASSIFIED_CHANGE` |
-| feature evidence `finalizedFeaturesEpoch` | Finalized feature epoch differs | `UNCLASSIFIED_CHANGE` |
+| feature evidence `finalizedFeaturesEpoch` | Kafka metadata-image offset/freshness token differs | No event by itself; retained in adjacent snapshots |
 | feature evidence `error` | Error detail changes without a status transition | No event by itself |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
 | quorum evidence status or detail | No change event | Collection state is retained as source evidence |

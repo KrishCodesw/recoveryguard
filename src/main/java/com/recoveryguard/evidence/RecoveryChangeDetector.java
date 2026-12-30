@@ -170,8 +170,9 @@ public final class RecoveryChangeDetector {
         if (before.status() != FeatureMetadataEvidence.CollectionStatus.COLLECTED) {
             return false;
         }
-        return !before.features().equals(after.features())
-                || !Objects.equals(before.finalizedFeaturesEpoch(), after.finalizedFeaturesEpoch());
+        // Kafka's KRaft finalized-features epoch follows the metadata image offset.
+        // Unrelated metadata writes can advance it without changing feature levels.
+        return !before.features().equals(after.features());
     }
 
     private static Set<PartitionRef> partitionsAssignedTo(

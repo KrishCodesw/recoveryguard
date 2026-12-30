@@ -211,7 +211,7 @@ class RecoveryChangeDetectorTest {
     }
 
     @Test
-    void detectsFinalizedFeatureEpochChangesAsUnclassified() {
+    void ignoresFinalizedFeatureEpochChangesWhenFeatureValuesAreEqual() {
         Map<String, KafkaFeatureVersionSnapshot> features = Map.of(
                 "metadata.version", new KafkaFeatureVersionSnapshot(
                         (short) 1, (short) 2, (short) 1, (short) 1));
@@ -220,11 +220,8 @@ class RecoveryChangeDetectorTest {
         FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 1,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED, features, 8L, null);
 
-        var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
-                featureSnapshot(afterTime, afterFeatures));
-
-        assertEquals(1, events.size());
-        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
+        assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures)).isEmpty());
     }
 
     @Test
