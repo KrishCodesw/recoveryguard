@@ -201,32 +201,38 @@ mvn --batch-mode --no-transfer-progress -q \
   -DskipTests exec:java \
   -Dexec.mainClass=com.recoveryguard.observer.RecoveryCaptureMain \
   "-Dexec.args=--bootstrap-server ${bootstrap_servers} --observations 3 --interval-ms 100 --database ${capture_dir}/repeat.db --report ${capture_dir}/repeat.json"
+
+# KRaft broker heartbeats can move a follower one metadata record behind
+# between adjacent read-only polls. Keep these real lag events in the reports,
+# but exclude this volatile signal from the no-fault repeatability comparison.
 jq -S '{
   clusterId,
   observationCount,
-  timelineEntryCount,
+  timelineEntryCount: ([.timeline[] | select(.signal != "QUORUM_REPLICA_LAG_CHANGED")] | length),
   initialBrokerCount,
   finalBrokerCount,
   initialPartitionCount,
   finalPartitionCount,
-  detectedSignalCounts,
-  timeline: [.timeline[] | {
+  detectedSignalCounts: (.detectedSignalCounts | del(.QUORUM_REPLICA_LAG_CHANGED)),
+  timeline: [.timeline[] | select(.signal != "QUORUM_REPLICA_LAG_CHANGED") | {
     type, signal, observedBrokerIds, affectedBrokerIds, affectedPartitions
   }]
-}' "$capture_dir/report.json" > "$capture_dir/first-stable.json"
+}'
+  "$capture_dir/report.json" > "$capture_dir/first-stable.json"
 jq -S '{
   clusterId,
   observationCount,
-  timelineEntryCount,
+  timelineEntryCount: ([.timeline[] | select(.signal != "QUORUM_REPLICA_LAG_CHANGED")] | length),
   initialBrokerCount,
   finalBrokerCount,
   initialPartitionCount,
   finalPartitionCount,
-  detectedSignalCounts,
-  timeline: [.timeline[] | {
+  detectedSignalCounts: (.detectedSignalCounts | del(.QUORUM_REPLICA_LAG_CHANGED)),
+  timeline: [.timeline[] | select(.signal != "QUORUM_REPLICA_LAG_CHANGED") | {
     type, signal, observedBrokerIds, affectedBrokerIds, affectedPartitions
   }]
-}' "$capture_dir/repeat.json" > "$capture_dir/second-stable.json"
+}'
+  "$capture_dir/repeat.json" > "$capture_dir/second-stable.json"
 cmp "$capture_dir/first-stable.json" "$capture_dir/second-stable.json"
 
 # The scenario stops broker 1. Recovery capture must bootstrap through the
