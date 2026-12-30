@@ -217,8 +217,7 @@ jq -S '{
   timeline: [.timeline[] | select(.signal != "QUORUM_REPLICA_LAG_CHANGED") | {
     type, signal, observedBrokerIds, affectedBrokerIds, affectedPartitions
   }]
-}'
-  "$capture_dir/report.json" > "$capture_dir/first-stable.json"
+}' "$capture_dir/report.json" > "$capture_dir/first-stable.json"
 jq -S '{
   clusterId,
   observationCount,
@@ -231,8 +230,7 @@ jq -S '{
   timeline: [.timeline[] | select(.signal != "QUORUM_REPLICA_LAG_CHANGED") | {
     type, signal, observedBrokerIds, affectedBrokerIds, affectedPartitions
   }]
-}'
-  "$capture_dir/repeat.json" > "$capture_dir/second-stable.json"
+}' "$capture_dir/repeat.json" > "$capture_dir/second-stable.json"
 cmp "$capture_dir/first-stable.json" "$capture_dir/second-stable.json"
 
 # The scenario stops broker 1. Recovery capture must bootstrap through the
