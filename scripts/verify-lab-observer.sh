@@ -629,11 +629,15 @@ for attempt in 1 2 3 4 5; do
     and ([.validation.checkEvaluations[] |
          select(.checkId == "RECOVERY_TRANSITION_OBSERVED"
                 and .outcome == "NOT_OBSERVED")] | length) == 1
-    and ([.timeline[] | select(.type != "SNAPSHOT")] | length) == 0
+    and ([.timeline[]
+         | select(.type != "SNAPSHOT"
+                  and (.type != "QUORUM_EVENT"
+                       or .signal != "QUORUM_LEADER_CHANGED"))] | length) == 0
     and (.detectedSignalCounts.BROKER_UNAVAILABLE // 0) == 0
     and (.detectedSignalCounts.BROKER_AVAILABLE // 0) == 0
     and (.detectedSignalCounts.ISR_CHANGED // 0) == 0
     and (.detectedSignalCounts.LEADER_CHANGED // 0) == 0
+    and (.detectedSignalCounts.UNCLASSIFIED_CHANGE // 0) == 0
     and .recordsRead == false
     and .consumerGroupJoined == false
     and .offsetsCommitted == false
@@ -644,7 +648,7 @@ for attempt in 1 2 3 4 5; do
     exit 1
   }
 
-  echo "RG-08 Product check $attempt/5 passed: Lab saw ISR 3->2->3; Product saw no transition between sparse snapshots."
+  echo "RG-08 Product check $attempt/5 passed: Lab saw ISR 3->2->3; Product saw no broker or partition transition. KRaft quorum leader changes remain visible."
   delete_lab_topic "$rg08_topic"
 done
 echo "All five RG-08 Lab/Product comparisons passed."
