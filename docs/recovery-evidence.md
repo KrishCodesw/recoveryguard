@@ -92,11 +92,11 @@ The detector audit covers every field in the current immutable snapshot model.
 | partition `isrIds` | ISR detector | `ISR_CHANGED` |
 | partition `eligibleLeaderReplicaIds` | No ELR-change detector | `UNCLASSIFIED_CHANGE` |
 | partition `lastKnownEligibleLeaderReplicaIds` | No last-known ELR-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `sourceNodeId` | No classified source-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `status` | No classified collection-status detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `features` | No classified feature-version detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `finalizedFeaturesEpoch` | No classified epoch-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `error` | No classified feature-error detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `sourceNodeId` | Source selection is not a semantic change when collected values and epoch are unchanged | No event by itself |
+| feature evidence `status` | Collection-status transition | `UNCLASSIFIED_CHANGE` |
+| feature evidence `features` | Collected feature values differ | `UNCLASSIFIED_CHANGE` |
+| feature evidence `finalizedFeaturesEpoch` | Finalized feature epoch differs | `UNCLASSIFIED_CHANGE` |
+| feature evidence `error` | Error detail changes without a status transition | No event by itself |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
 | quorum evidence status or detail | No change event | Collection state is retained as source evidence |
 | quorum leader ID | Quorum leader detector | `QUORUM_LEADER_CHANGED` when the nullable leader state changes |
