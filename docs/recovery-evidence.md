@@ -57,7 +57,7 @@ The `FeatureMetadataEvidence` status is `COLLECTED`, `UNAVAILABLE`, or `ERROR`. 
 
 The snapshot model is immutable. The ISR set, ELR candidate sets, and last-known ELR candidate sets must be subsets of the assigned replica set. A leader, when present, must be one of the assigned replicas. Broker rack labels are recorded only for brokers whose metadata includes a non-empty rack value.
 
-A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range and epoch are cluster-level evidence. In KRaft, Kafka derives the finalized feature epoch from the metadata image's highest offset. Normal metadata writes can advance this value while finalized feature levels remain unchanged. RecoveryGuard retains the epoch as source evidence but does not treat an epoch-only change as a feature change.
+A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range and epoch are cluster-level evidence. In Kafka 4.4, `FeaturesPublisher` updates the finalized feature epoch when it applies a features delta and sets the epoch to the metadata image's last-contained offset. It is not a general metadata offset that advances on every unrelated topic or partition write. RecoveryGuard treats a different finalized feature epoch as `UNCLASSIFIED_CHANGE`, even when the sampled feature levels match. This can reveal a feature update that occurred and reverted between observations.
 
 ## 3. Change detection
 
@@ -96,7 +96,7 @@ The detector audit covers every field in the current immutable snapshot model.
 | feature evidence `status` | Collection-status transition | `UNCLASSIFIED_CHANGE` |
 | feature evidence `features.finalized` | Cluster-wide finalized feature levels differ | `UNCLASSIFIED_CHANGE` |
 | feature evidence `features.supported` | Supported ranges differ for the same known responding broker | `UNCLASSIFIED_CHANGE`; otherwise no event because the source cannot be attributed |
-| feature evidence `finalizedFeaturesEpoch` | Kafka metadata-image offset/freshness token differs | No event by itself; retained in adjacent snapshots |
+| feature evidence `finalizedFeaturesEpoch` | Kafka's finalized-feature revision epoch differs | `UNCLASSIFIED_CHANGE`, even when sampled feature levels match |
 | feature evidence `error` | Error detail changes without a status transition | No event by itself |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
 | quorum evidence status or detail | No change event | Collection state is retained as source evidence |

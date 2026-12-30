@@ -174,8 +174,11 @@ public final class RecoveryChangeDetector {
             return false;
         }
 
-        // Finalized feature levels are cluster-wide and can be compared across polls.
-        if (!finalizedFeatureRanges(before).equals(finalizedFeatureRanges(after))) {
+        // Finalized feature levels and their epoch are cluster-wide evidence.
+        // The epoch advances when Kafka applies a finalized-feature metadata delta.
+        // It can reveal an update that occurred and reverted between these snapshots.
+        if (!finalizedFeatureRanges(before).equals(finalizedFeatureRanges(after))
+                || !Objects.equals(before.finalizedFeaturesEpoch(), after.finalizedFeaturesEpoch())) {
             return true;
         }
 

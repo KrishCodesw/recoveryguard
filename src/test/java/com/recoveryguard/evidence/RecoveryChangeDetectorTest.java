@@ -270,17 +270,20 @@ class RecoveryChangeDetectorTest {
     }
 
     @Test
-    void ignoresFinalizedFeatureEpochChangesWhenFeatureValuesAreEqual() {
+    void detectsFinalizedFeatureEpochChangesWhenFeatureValuesAreEqual() {
         Map<String, KafkaFeatureVersionSnapshot> features = Map.of(
                 "metadata.version", new KafkaFeatureVersionSnapshot(
                         (short) 1, (short) 2, (short) 1, (short) 1));
-        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, 1,
+        FeatureMetadataEvidence beforeFeatures = new FeatureMetadataEvidence(beforeTime, null,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED, features, 7L, null);
-        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, 1,
+        FeatureMetadataEvidence afterFeatures = new FeatureMetadataEvidence(afterTime, null,
                 FeatureMetadataEvidence.CollectionStatus.COLLECTED, features, 8L, null);
 
-        assertTrue(detector.detect(featureSnapshot(beforeTime, beforeFeatures),
-                featureSnapshot(afterTime, afterFeatures)).isEmpty());
+        var events = detector.detect(featureSnapshot(beforeTime, beforeFeatures),
+                featureSnapshot(afterTime, afterFeatures));
+
+        assertEquals(1, events.size());
+        assertEquals(RecoverySignal.UNCLASSIFIED_CHANGE, events.get(0).signal());
     }
 
     @Test
