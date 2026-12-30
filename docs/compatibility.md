@@ -8,12 +8,12 @@
 
 | Component | Revision | Purpose |
 |---|---|---|
-| Product P13 integration candidate | [P13 completion PR](https://github.com/KrishCodesw/recoveryguard/pull/39) | Candidate source. Full P13 CI result is pending; do not treat this revision as accepted yet. |
+| Product P13 integration candidate | [PR #42](https://github.com/KrishCodesw/recoveryguard/pull/42), head [1dd30726fda65d34687d04be54f1083999d97a47](https://github.com/KrishCodesw/recoveryguard/commit/1dd30726fda65d34687d04be54f1083999d97a47) | Candidate source. Full P13 CI result is pending; do not treat this revision as accepted yet. |
 | Product main | [3d4c9d7049f8d7403e4d3576fe600d26effdf85e](https://github.com/KrishCodesw/recoveryguard/commit/3d4c9d7049f8d7403e4d3576fe600d26effdf85e) | Product main baseline used to create the P13 candidate |
-| Lab | [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3) | Exact Lab revision pinned by the P13 candidate workflow; includes RG-04 topology preservation |
+| Lab candidate | [a19d86b30ee9042370962bec3a15d46a0eff55fd](https://github.com/KrishCodesw/recoveryguard-lab/commit/a19d86b30ee9042370962bec3a15d46a0eff55fd) from [Lab PR #29](https://github.com/KrishCodesw/recoveryguard-lab/pull/29) | Exact Lab revision pinned by Product PR #42; includes the bounded RG-04 broker-readiness retry |
 | Current Lab main | [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3) | Current Lab main at this review |
 
-The P13 workflow checks out the Lab at the full commit SHA. It does not use a moving branch or tag.
+The P13 workflow checks out Lab at full commit SHA `a19d86b30ee9042370962bec3a15d46a0eff55fd`, from Lab PR #29. It does not use a moving branch or tag. The current Lab main remains `e1179c2add3d9a150f3493eca4a1eb29dd86e2c3` until the Lab PR is merged.
 
 ## Runtime and topologies tested
 
@@ -38,8 +38,8 @@ This evidence does not establish compatibility with other Kafka versions or dist
 | RG-06 | 5 isolated repetitions passed; each unknown outcome remained visible ([run 47515998412](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47515998412)) | 5 Product evaluations passed in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475). P13 current-code observer job was cancelled in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). |
 | RG-08 | 5 isolated repetitions passed; 75,000/75,000 confirmed writes preserved ([run 47519668838](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/47519668838)) | 5 Product comparisons passed in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604). P13 current-code observer job was cancelled in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). |
 | RG-03 | BLOCKED: separate data and metadata storage plus a controlled volume failure are not available | Not tested |
-| RG-04 | 3 isolated repetitions passed; evidence bundles retained ([Lab run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | P13 candidate in [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39): live capture must detect a KRaft voter lag change and validate the independent Lab bundle. CI pending. |
-| RG-05 | 3 isolated network-isolation repetitions passed; ELR candidate election and ledger verification passed ([Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | P13 candidate in [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39): live capture must detect leader and ISR changes and validate the independent Lab bundle. CI pending. |
+| RG-04 | 3 isolated repetitions passed; evidence bundles retained ([Lab run 49649246526](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246526)) | P13 candidate in [PR #42](https://github.com/KrishCodesw/recoveryguard/pull/42): live capture must detect a KRaft voter lag change and validate the independent Lab bundle. CI pending. |
+| RG-05 | 3 isolated network-isolation repetitions passed; ELR candidate election and ledger verification passed ([Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386)) | P13 candidate in [PR #42](https://github.com/KrishCodesw/recoveryguard/pull/42): live capture must detect leader and ISR changes and validate the independent Lab bundle. CI pending. |
 | RG-07 | BLOCKED: independent physical or cloud failure domains are not available | Not tested |
 | RG-09 | BLOCKED: transactional workload, coordinator fault, and independent `read_committed` verifier are not available | Not tested |
 
