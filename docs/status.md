@@ -2,8 +2,8 @@
 
 **Review date:** 2026-12-17  
 **Product main:** [3d4c9d7049f8d7403e4d3576fe600d26effdf85e](https://github.com/KrishCodesw/recoveryguard/commit/3d4c9d7049f8d7403e4d3576fe600d26effdf85e)  
-**P13 Product integration candidate:** [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39). The exact tested Product SHA is retained in the workflow evidence.  
-**P13 pinned Lab:** [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3)  
+**P13 Product integration candidate:** [PR #42](https://github.com/KrishCodesw/recoveryguard/pull/42). Candidate Product head: [1dd30726fda65d34687d04be54f1083999d97a47](https://github.com/KrishCodesw/recoveryguard/commit/1dd30726fda65d34687d04be54f1083999d97a47).  
+**P13 pinned Lab candidate:** [a19d86b30ee9042370962bec3a15d46a0eff55fd](https://github.com/KrishCodesw/recoveryguard-lab/commit/a19d86b30ee9042370962bec3a15d46a0eff55fd) from [Lab PR #29](https://github.com/KrishCodesw/recoveryguard-lab/pull/29). Its CI is still pending.  
 **Current Lab main:** [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3)
 
 This register lists every unchecked box in [Definition of Done](definition-of-done.md). IDs use the current source line number. A checked item must have an evidence link in the Definition of Done.
@@ -12,15 +12,15 @@ This register lists every unchecked box in [Definition of Done](definition-of-do
 
 **Level A is not signed off.**
 
-The previous P13 run [49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) recorded three RG-02 comparisons, but its overall workflow was cancelled and it used an older Lab pin. Its RG-00, RG-01, RG-06, and RG-08 Product job was cancelled. The post-merge Observer run [49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was also cancelled before the Observer step completed. PR [#39](https://github.com/KrishCodesw/recoveryguard/pull/39) now reruns all seven accepted Level A scenarios against the current Lab pin. Its complete CI result is pending.
+The previous P13 run [49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048) recorded three RG-02 comparisons, but its overall workflow was cancelled and it used an older Lab pin. Its RG-00, RG-01, RG-06, and RG-08 Product job was cancelled. The post-merge Observer run [49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) was also cancelled before the Observer step completed. PR [#42](https://github.com/KrishCodesw/recoveryguard/pull/42) now tests all seven Level A scenarios against the Lab candidate in [PR #29](https://github.com/KrishCodesw/recoveryguard-lab/pull/29). The combined CI result is pending.
 
-RG-04 and RG-05 have passed their three-run Lab acceptance gates. Product integration is pending in P13 PR #39. No Product integration pass is claimed until the complete workflow succeeds. RG-05 is limited to controlled network isolation; it does not prove broker-process, host, or storage failure.
+RG-04 and RG-05 have passed their prior three-run Lab acceptance gates. The revised RG-04 readiness fix is under test in Lab PR #29. Product integration is pending in P13 PR #42. No Product integration pass is claimed until the complete workflow succeeds. RG-05 is limited to controlled network isolation; it does not prove broker-process, host, or storage failure.
 
 ## Milestone allocation
 
 | Milestone | Scope |
 |---|---|
-| P13 — Product/Lab integration | Integrate RG-00, RG-01, RG-02, RG-04, RG-05, RG-06, and RG-08 against a pinned Lab commit. PR #39 is pending CI acceptance. |
+| P13 — Product/Lab integration | Integrate RG-00, RG-01, RG-02, RG-04, RG-05, RG-06, and RG-08 against the exact Lab candidate SHA. PR #42 is pending CI acceptance. |
 | P14 — Level B | Advanced security, performance and scale, evidence lifecycle, compatibility, supply chain, deployment, operations, and external-infrastructure extensions. |
 | P15 — Level A closeout | Close the remaining applicable research-prototype requirements after P13. |
 

@@ -154,19 +154,61 @@ public final class RecoveryChangeDetector {
             }
         }
 
-        if (!changedPartitions.isEmpty() || !changedBrokers.isEmpty()) {
+        boolean featureChanged = featureMetadataChanged(
+                previous.featureMetadataEvidence(), current.featureMetadataEvidence());
+        if (!changedPartitions.isEmpty() || !changedBrokers.isEmpty() || featureChanged) {
             events.add(event(current, RecoverySignal.UNCLASSIFIED_CHANGE,
                     changedPartitions, changedBrokers));
         }
     }
 
+    private record FeatureVersionRange(Short minVersion, Short maxVersion) {
+    }
+
     private static boolean featureMetadataChanged(
             FeatureMetadataEvidence before, FeatureMetadataEvidence after) {
-        return !Objects.equals(before.sourceNodeId(), after.sourceNodeId())
-                || before.status() != after.status()
-                || !before.features().equals(after.features())
-                || !Objects.equals(before.finalizedFeaturesEpoch(), after.finalizedFeaturesEpoch())
-                || !Objects.equals(before.error(), after.error());
+        if (before.status() != after.status()) {
+            return true;
+        }
+        if (before.status() != FeatureMetadataEvidence.CollectionStatus.COLLECTED) {
+            return false;
+        }
+
+        // Finalized feature levels are cluster-wide and can be compared across polls.
+        // Do not compare finalizedFeaturesEpoch: Kafka refreshes it when it reloads a
+        // metadata snapshot, even if the finalized feature levels did not change.
+        if (!finalizedFeatureRanges(before).equals(finalizedFeatureRanges(after))) {
+            return true;
+        }
+
+        // Supported ranges belong to one responding broker. The Admin API's automatic
+        // node selection does not expose that broker ID, so compare them only when both
+        // observations identify the same known source node.
+        return before.sourceNodeId() != null
+                && before.sourceNodeId().equals(after.sourceNodeId())
+                && !supportedFeatureRanges(before).equals(supportedFeatureRanges(after));
+    }
+
+    private static Map<String, FeatureVersionRange> finalizedFeatureRanges(
+            FeatureMetadataEvidence evidence) {
+        return evidence.features().entrySet().stream()
+                .filter(entry -> entry.getValue().finalizedMinVersionLevel() != null)
+                .collect(java.util.stream.Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey,
+                        entry -> new FeatureVersionRange(
+                                entry.getValue().finalizedMinVersionLevel(),
+                                entry.getValue().finalizedMaxVersionLevel())));
+    }
+
+    private static Map<String, FeatureVersionRange> supportedFeatureRanges(
+            FeatureMetadataEvidence evidence) {
+        return evidence.features().entrySet().stream()
+                .filter(entry -> entry.getValue().supportedMinVersion() != null)
+                .collect(java.util.stream.Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey,
+                        entry -> new FeatureVersionRange(
+                                entry.getValue().supportedMinVersion(),
+                                entry.getValue().supportedMaxVersion())));
     }
 
     private static Set<PartitionRef> partitionsAssignedTo(

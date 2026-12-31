@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  LAB_SHA: e1179c2add3d9a150f3493eca4a1eb29dd86e2c3
+  LAB_SHA: a19d86b30ee9042370962bec3a15d46a0eff55fd
 
 jobs:
   observer-scenarios:
@@ -260,6 +260,6 @@ jobs:
             echo "P13 Level A Product/Lab integration gate passed."
             echo "Scenarios: RG-00, RG-01, RG-02, RG-04, RG-05, RG-06, RG-08."
             echo "Product SHA: $GITHUB_SHA"
-            echo "Lab SHA: e1179c2add3d9a150f3493eca4a1eb29dd86e2c3"
+            echo "Lab SHA: a19d86b30ee9042370962bec3a15d46a0eff55fd"
             echo "Workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           } >> "$GITHUB_STEP_SUMMARY"

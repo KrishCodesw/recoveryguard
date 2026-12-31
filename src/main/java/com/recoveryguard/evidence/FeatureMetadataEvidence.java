@@ -6,8 +6,10 @@ import java.util.Map;
 /**
  * Result of a read-only Kafka DescribeFeatures request.
  *
- * <p>Supported ranges belong to sourceNodeId. Finalized ranges are cluster-wide.
- * Missing ELR metadata is not treated as proof that ELR is disabled.</p>
+ * <p>Supported ranges belong to the responding node. Kafka's automatic Admin API
+ * selection does not expose that node ID, so sourceNodeId can be unknown.
+ * Finalized ranges are cluster-wide. Missing ELR metadata is not treated as proof
+ * that ELR is disabled.</p>
  */
 public record FeatureMetadataEvidence(
         Instant observedAt,
@@ -47,15 +49,12 @@ public record FeatureMetadataEvidence(
                 entry.getKey() == null || entry.getKey().isBlank() || entry.getValue() == null)) {
             throw new IllegalArgumentException("feature metadata cannot contain null or blank entries");
         }
-        if (status == CollectionStatus.COLLECTED && (sourceNodeId == null || error != null)) {
-            throw new IllegalArgumentException("collected feature metadata requires a source node and no error");
+        if (status == CollectionStatus.COLLECTED && error != null) {
+            throw new IllegalArgumentException("collected feature metadata cannot contain an error");
         }
         if ((status == CollectionStatus.UNAVAILABLE || status == CollectionStatus.ERROR)
                 && (error == null || error.isBlank())) {
             throw new IllegalArgumentException("unavailable or failed feature metadata requires a reason");
-        }
-        if (status == CollectionStatus.ERROR && sourceNodeId == null) {
-            throw new IllegalArgumentException("failed feature metadata must identify its source node");
         }
         if (status != CollectionStatus.COLLECTED && !features.isEmpty()) {
             throw new IllegalArgumentException("failed or unavailable feature metadata cannot contain feature values");
@@ -71,6 +70,11 @@ public record FeatureMetadataEvidence(
     public static FeatureMetadataEvidence error(
             Instant observedAt, int sourceNodeId, String reason) {
         return new FeatureMetadataEvidence(observedAt, sourceNodeId, CollectionStatus.ERROR,
+                Map.of(), null, reason);
+    }
+
+    public static FeatureMetadataEvidence error(Instant observedAt, String reason) {
+        return new FeatureMetadataEvidence(observedAt, null, CollectionStatus.ERROR,
                 Map.of(), null, reason);
     }
 

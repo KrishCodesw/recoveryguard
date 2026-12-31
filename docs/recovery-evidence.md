@@ -21,7 +21,7 @@ Each partition entry records:
 - Eligible Leader Replica (ELR) candidate broker IDs; and
 - last-known ELR candidate broker IDs.
 
-The snapshot also stores `DescribeFeatures` evidence. This includes supported feature ranges for the selected source broker, finalized feature ranges for the cluster, the source broker ID, the observation time, the finalized feature epoch, and a collection status.
+The snapshot also stores `DescribeFeatures` evidence. This includes supported feature ranges for the responding broker or controller, finalized feature ranges for the cluster, the observation time, the finalized feature epoch, and a collection status. RecoveryGuard uses Kafka Admin's automatic node selection so an unavailable broker does not block this request while another broker or controller is available. Kafka does not expose the responding node ID for this request; `sourceNodeId` is therefore unknown and is stored as null.
 
 The snapshot also stores KRaft metadata quorum evidence from the read-only
 `Admin.describeMetadataQuorum()` API. It records the observed leader ID and
@@ -57,7 +57,7 @@ The `FeatureMetadataEvidence` status is `COLLECTED`, `UNAVAILABLE`, or `ERROR`. 
 
 The snapshot model is immutable. The ISR set, ELR candidate sets, and last-known ELR candidate sets must be subsets of the assigned replica set. A leader, when present, must be one of the assigned replicas. Broker rack labels are recorded only for brokers whose metadata includes a non-empty rack value.
 
-A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range and epoch are cluster-level evidence.
+A snapshot uses multiple Admin API requests. It is not an atomic view of all brokers and partitions. The supported feature range belongs to the selected source broker; the finalized feature range is cluster-wide evidence. Kafka's finalized feature epoch is retained as source evidence, but RecoveryGuard does not compare it across observations. In Kafka 4.4, loading a metadata snapshot always creates a `FeaturesDelta` through `MetadataDelta.finishSnapshot()`. `FeaturesPublisher` then sets the epoch to the snapshot's last-contained offset, even when finalized feature values are unchanged. An epoch-only difference can therefore describe a snapshot reload rather than a feature change.
 
 ## 3. Change detection
 
@@ -92,11 +92,12 @@ The detector audit covers every field in the current immutable snapshot model.
 | partition `isrIds` | ISR detector | `ISR_CHANGED` |
 | partition `eligibleLeaderReplicaIds` | No ELR-change detector | `UNCLASSIFIED_CHANGE` |
 | partition `lastKnownEligibleLeaderReplicaIds` | No last-known ELR-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `sourceNodeId` | No classified source-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `status` | No classified collection-status detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `features` | No classified feature-version detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `finalizedFeaturesEpoch` | No classified epoch-change detector | `UNCLASSIFIED_CHANGE` |
-| feature evidence `error` | No classified feature-error detector | `UNCLASSIFIED_CHANGE` |
+| feature evidence `sourceNodeId` | The Admin API does not expose the automatically selected response node | No event by itself; may be unknown |
+| feature evidence `status` | Collection-status transition | `UNCLASSIFIED_CHANGE` |
+| feature evidence `features.finalized` | Cluster-wide finalized feature levels differ | `UNCLASSIFIED_CHANGE` |
+| feature evidence `features.supported` | Supported ranges differ for the same known responding broker | `UNCLASSIFIED_CHANGE`; otherwise no event because the source cannot be attributed |
+| feature evidence `finalizedFeaturesEpoch` | Kafka's finalized-feature epoch differs | No event by itself; retained in adjacent snapshots because snapshot reloads can change it without changing feature levels |
+| feature evidence `error` | Error detail changes without a status transition | No event by itself |
 | feature evidence `observedAt` | Timestamp is excluded from semantic comparison | Time change alone is not a metadata event |
 | quorum evidence status or detail | No change event | Collection state is retained as source evidence |
 | quorum leader ID | Quorum leader detector | `QUORUM_LEADER_CHANGED` when the nullable leader state changes |
