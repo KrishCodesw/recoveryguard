@@ -191,6 +191,11 @@ public final class RecoveryCaptureMain {
                 throw new IllegalStateException("Generated report failed schema validation", schemaFailure);
             }
             printSummary(error, report);
+            if (options.metrics() != null) {
+                writeTelemetry(options.metrics(), CaptureTelemetry.from(PRODUCT_VERSION,
+                        captureId, metadata, pollAttempts, gapFindings, validation,
+                        options.database()), mapper);
+            }
             if (options.report() == null) {
                 output.println(json);
             } else {
@@ -306,6 +311,13 @@ public final class RecoveryCaptureMain {
                 throw new IllegalStateException("Generated report failed schema validation", schemaFailure);
             }
             printSummary(error, report);
+            if (options.metrics() != null) {
+                writeTelemetry(options.metrics(), CaptureTelemetry.from(PRODUCT_VERSION,
+                        options.captureIdInput(), metadata, attempts, gaps, validation,
+                        options.database()),
+                        new ObjectMapper().findAndRegisterModules()
+                                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
+            }
             if (options.report() == null) {
                 output.println(json);
             } else {
@@ -375,6 +387,18 @@ public final class RecoveryCaptureMain {
         }
         if (!metadataTopics.containsAll(evidenceTopics)) {
             throw new IllegalArgumentException("record evidence topic is outside the captured investigation scope");
+        }
+    }
+
+    private static void writeTelemetry(Path metricsPath, CaptureTelemetry telemetry,
+                                       ObjectMapper mapper) {
+        try {
+            Path target = metricsPath.toAbsolutePath().normalize();
+            Path parent = target.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            mapper.writerWithDefaultPrettyPrinter().writeValue(target.toFile(), telemetry);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not write telemetry file: " + metricsPath, exception);
         }
     }
 
@@ -523,6 +547,7 @@ public final class RecoveryCaptureMain {
         Path config = null;
         Path database = Path.of("recoveryguard-evidence.db");
         Path report = null;
+        Path metrics = null;
         Path recordEvidence = null;
         String expectedRunId = null;
         UUID evaluateInvestigationId = null;
@@ -542,6 +567,7 @@ public final class RecoveryCaptureMain {
                 case "--client-config" -> config = Path.of(value(args, ++index, option));
                 case "--database" -> database = Path.of(value(args, ++index, option));
                 case "--report" -> report = Path.of(value(args, ++index, option));
+                case "--metrics" -> metrics = Path.of(value(args, ++index, option));
                 case "--record-evidence" -> recordEvidence = Path.of(value(args, ++index, option));
                 case "--expected-run-id" -> expectedRunId = value(args, ++index, option);
                 case "--evaluate-investigation" -> evaluateInvestigationId = uuid(args, ++index, option);
@@ -556,7 +582,7 @@ public final class RecoveryCaptureMain {
         }
 
         if (help) {
-            return new Options(bootstrap, config, database, report, recordEvidence, expectedRunId,
+            return new Options(bootstrap, config, database, report, metrics, recordEvidence, expectedRunId,
                     evaluateInvestigationId, captureIdInput, observations, interval, timeout, maxSampleAgeMs, deadlineMs, true);
         }
         boolean evaluateExisting = evaluateInvestigationId != null || captureIdInput != null;
@@ -590,7 +616,7 @@ public final class RecoveryCaptureMain {
         if (deadlineMs < timeout || deadlineMs > 3_600_000) {
             throw new IllegalArgumentException("--deadline-ms must be between --timeout-ms and 3600000");
         }
-        return new Options(bootstrap, config, database, report, recordEvidence, expectedRunId,
+        return new Options(bootstrap, config, database, report, metrics, recordEvidence, expectedRunId,
                 evaluateInvestigationId, captureIdInput, observations, interval, timeout, maxSampleAgeMs, deadlineMs, false);
     }
 
@@ -624,7 +650,7 @@ public final class RecoveryCaptureMain {
         output.println("       [--observations <2..200>] [--interval-ms <0..600000>]");
         output.println("       [--timeout-ms <100..120000>] [--deadline-ms <timeout..3600000>]");
         output.println("       [--max-sample-age-ms <0..3600000>]");
-        output.println("       [--report <json-file>]");
+        output.println("       [--report <json-file>] [--metrics <telemetry-json-file>]");
         output.println("       [--record-evidence <external-json-file> --expected-run-id <run-id>] [--help]");
         output.println("Exit codes: 0 validated; 10 failure; 20 inconclusive/not observed; 30 invalid input; 40 execution error.");
     }
@@ -634,6 +660,7 @@ public final class RecoveryCaptureMain {
             Path clientConfig,
             Path database,
             Path report,
+            Path metrics,
             Path recordEvidence,
             String expectedRunId,
             UUID evaluateInvestigationId,

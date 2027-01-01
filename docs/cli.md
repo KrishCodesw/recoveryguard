@@ -85,6 +85,10 @@ mvn --batch-mode --no-transfer-progress exec:java \
 
 Role selection: `--role` or `RECOVERYGUARD_ROLE` (`VIEWER` default, `OPERATOR`, `ADMIN`). Actor: `--actor`, `RECOVERYGUARD_ACTOR`, or OS user name. Key values are never passed as command arguments. `VIEWER` can view/verify/audit; `OPERATOR` can export and backup/restore; `ADMIN` can also delete, cleanup, and import. Denials are recorded as `AUTHORIZATION_DENIED` audit events when possible. See [evidence-security.md](evidence-security.md) and [persistence-lifecycle.md](persistence-lifecycle.md).
 
+### Operational telemetry output
+
+Add `--metrics <path>` to write a separate version 1 JSON telemetry document with collection duration percentiles, poll/source status counts, gap summary, storage file bytes, observer health, and verdict outcomes. It does not change report schema v5. Telemetry is local per invocation and is not a service health endpoint; see [operations.md](operations.md#4-structured-telemetry).
+
 ## Output contract
 
 The command writes a human-readable summary to stderr. It writes the versioned JSON report to stdout or to the path set by --report. Every report is validated against [report schema v5](report-v5.schema.json) before it is written.

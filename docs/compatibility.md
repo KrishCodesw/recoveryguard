@@ -60,3 +60,32 @@ Product tests reject malformed JSON, stale run IDs, incomplete evidence, mismatc
 - Product Security minimum on merge commit: [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947) — passed.
 
 The P13 candidate workflow now runs RG-00, RG-01, RG-02, RG-04, RG-05, RG-06, and RG-08 against the pinned Lab revision. The complete run is pending. Do not mark any candidate scenario as Product-integrated until the workflow passes and its run link is recorded here. Compatibility claims must be updated only after the relevant workflow and its required evidence have passed. See [Final Experiment Report](final-report.md) for scenario scope and limits.
+
+## Support matrix (P14.7)
+
+Status vocabulary: **TESTED** = matching retained integration/unit result exists at the recorded revision; **COMPATIBLE BUT UNTESTED** = accepted by configuration/contract validation only, not claimed tested; **UNSUPPORTED** = outside scope or not implemented; **BLOCKED** = requires external infrastructure or workload that is not available.
+
+| Area / combination | Status | Evidence or blocker |
+|---|---|---|
+| Apache Kafka 4.4.0 KRaft, 3-node combined Compose profile | TESTED | Retained RG-00/01/06/08 Lab evidence and P13 integration scope recorded above; current-code candidate runs remain pending where noted |
+| Apache Kafka 4.4.0 KRaft, 3 dedicated controllers + 6 brokers | TESTED | RG-02/RG-04/RG-05 Lab evidence recorded above; P13 candidate Product runs remain pending where noted |
+| Kafka 4.4.0 PLAINTEXT Admin API | TESTED | Product integration scripts and observer/collector tests |
+| Kafka `SSL` with `PLAINTEXT`/valid/invalid/untrusted/expired certs | COMPATIBLE BUT UNTESTED | Client config validation unit tests only; real secured integration profile not run |
+| Kafka `SASL_PLAINTEXT`/`SASL_SSL` with `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` | COMPATIBLE BUT UNTESTED | Client config validation and secret indirection unit tests only; real secured integration profile not run |
+| Kafka ACL least-privilege permission matrix | COMPATIBLE BUT UNTESTED | Documented in [kafka-security.md](kafka-security.md); boundary tests enforce read-only allowlist; real secured-cluster ACL verification pending |
+| Other Kafka 4.x versions/distributions, ZooKeeper mode, Strimzi/operator, Kubernetes, managed Kafka | UNSUPPORTED (not claimed) | No test evidence; do not claim compatibility |
+| JDK 17 (Temurin) | TESTED | Maven CI and local build on Java 17 |
+| Other JDK versions/distributions | UNSUPPORTED (not claimed) | Not tested |
+| Local Java CLI deployment | TESTED (unit/local) | `--help` smoke test, unit tests; clean-environment install/upgrade run pending |
+| Container image deployment | UNSUPPORTED (decision: no image) | Not provided; see [operations.md](operations.md) |
+| Service/HTTP API | UNSUPPORTED (not implemented) | No public service API; CLI report v5 only, see [release-policy.md](release-policy.md) |
+| SQLite schema v3–v6 read/migration | TESTED (unit) | `PersistenceLifecycleTest`; current schema v6; newer/older rejected |
+| Report schema v5 | TESTED (unit) | `ReportSchemaValidatorTest` and CLI tests |
+| Secured Kafka hidden in `docs/samples`? | N/A | Sample config uses env/file indirection only |
+| RG-03 separate data/metadata storage + volume failure | BLOCKED | Missing separate storage infrastructure and controlled volume failure; see [blockers.md](blockers.md) |
+| RG-07 independent physical/cloud failure domains | BLOCKED | Missing real independent failure domains; rack labels alone are not proof |
+| RG-09 transactional workload + `read_committed` verifier | BLOCKED | Missing transactional workload, coordinator fault procedure, and independent verifier |
+
+## Public API and versioning boundary
+
+RecoveryGuard has **no public service API**. The version 5 CLI JSON report, version 1 telemetry, versioned evidence export, and CLI exit codes are the public contracts; see [release-policy.md](release-policy.md). Java packages/classes are implementation details, not a supported library API. See [support-policy.md](support-policy.md) for known limitations and end-of-support rules.

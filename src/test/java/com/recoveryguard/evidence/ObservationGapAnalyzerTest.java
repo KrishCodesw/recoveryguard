@@ -99,6 +99,48 @@ class ObservationGapAnalyzerTest {
                 "snapshot-0", null));
     }
 
+
+    @Test
+    void reportsSourceLevelFailuresPartialAndUnavailableResponses() {
+        var attempt = new ObservationPollAttempt(0, T0, T0.plusMillis(50),
+                ObservationPollAttempt.Status.PARTIAL, T0.plusMillis(20),
+                List.of(
+                        new ObservationSourceResult("cluster", ObservationSourceResult.Status.COMPLETE,
+                                "poll-attempt:0/cluster", null, T0, T0.plusMillis(5)),
+                        new ObservationSourceResult("topic-list", ObservationSourceResult.Status.FAILED,
+                                null, "authorization denied", T0, T0.plusMillis(10)),
+                        new ObservationSourceResult("feature-metadata", ObservationSourceResult.Status.PARTIAL,
+                                null, "partial feature response", T0.plusMillis(10), T0.plusMillis(15)),
+                        new ObservationSourceResult("quorum-metadata", ObservationSourceResult.Status.UNAVAILABLE,
+                                null, "broker unavailable", T0.plusMillis(15), T0.plusMillis(20)),
+                        new ObservationSourceResult("reassignment-metadata", ObservationSourceResult.Status.UNSUPPORTED,
+                                null, "api unsupported", T0.plusMillis(20), T0.plusMillis(25))),
+                "poll-attempt:0", null);
+        var findings = ObservationGapAnalyzer.analyze(List.of(attempt),
+                new ObservationGapPolicy(null, null), T0.plusSeconds(1));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.SOURCE_FAILURE
+                && f.evidenceRefs().contains("poll-attempt:0")
+                && f.detail().contains("authorization denied")));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.SOURCE_PARTIAL
+                && f.detail().contains("partial feature response")));
+        assertEquals(2, findings.stream().filter(f ->
+                f.type() == ObservationGapFinding.Type.SOURCE_UNAVAILABLE).count());
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.PARTIAL_COLLECTION));
+    }
+
+    @Test
+    void detectsMissingPollAroundUnobservedTransitionAndStaleInterval() {
+        var before = complete(0, T0, "before");
+        var after = complete(2, T0.plusSeconds(20), "after");
+        var findings = ObservationGapAnalyzer.analyze(List.of(before, after),
+                new ObservationGapPolicy(Duration.ofMillis(500), Duration.ofSeconds(5)),
+                T0.plusSeconds(30));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.MISSING_POLL));
+        assertTrue(findings.stream().anyMatch(f -> f.type() == ObservationGapFinding.Type.STALE_SAMPLE));
+        assertTrue(findings.stream().allMatch(f -> f.evidenceRefs().stream()
+                .allMatch(ref -> ref.startsWith("poll-attempt:") || ref.startsWith("snapshot"))));
+    }
+
     private static ObservationPollAttempt complete(int index, Instant at, String ref) {
         return new ObservationPollAttempt(index, at, at.plusMillis(5),
                 ObservationPollAttempt.Status.COMPLETE, at,

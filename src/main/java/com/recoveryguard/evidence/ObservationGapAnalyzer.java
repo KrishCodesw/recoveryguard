@@ -59,6 +59,24 @@ public final class ObservationGapAnalyzer {
             if (attempt.status() == ObservationPollAttempt.Status.PARTIAL) findings.add(finding(
                     ObservationGapFinding.Type.PARTIAL_COLLECTION, attempt.attemptIndex(), attempt.completedAt(),
                     List.of("poll-attempt:" + attempt.attemptIndex()), "One or more metadata sources were incomplete."));
+            for (ObservationSourceResult source : attempt.sources()) {
+                if (source.status() == ObservationSourceResult.Status.COMPLETE) continue;
+                ObservationGapFinding.Type type = switch (source.status()) {
+                    case FAILED -> ObservationGapFinding.Type.SOURCE_FAILURE;
+                    case PARTIAL -> ObservationGapFinding.Type.SOURCE_PARTIAL;
+                    case UNAVAILABLE, UNSUPPORTED -> ObservationGapFinding.Type.SOURCE_UNAVAILABLE;
+                    case COMPLETE -> throw new IllegalStateException("complete source skipped");
+                };
+                Instant sourceObservedAt = source.completedAt() == null
+                        ? attempt.completedAt() : source.completedAt();
+                List<String> refs = new java.util.ArrayList<>();
+                refs.add("poll-attempt:" + attempt.attemptIndex());
+                if (source.evidenceRef() != null) refs.add(source.evidenceRef());
+                String detail = "Source '" + source.source() + "' status=" + source.status()
+                        + (source.detail() == null ? "" : ": " + source.detail());
+                findings.add(finding(type, attempt.attemptIndex(), sourceObservedAt,
+                        refs, detail));
+            }
             if (attempt.sampleAt() != null) {
                 ObservationPollAttempt prior = samples.putIfAbsent(attempt.sampleAt(), attempt);
                 if (prior != null && !Objects.equals(prior.snapshotRef(), attempt.snapshotRef())) {

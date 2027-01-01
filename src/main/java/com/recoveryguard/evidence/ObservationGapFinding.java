@@ -7,7 +7,7 @@ import java.util.Objects;
 /** A deterministic finding that limits claims made from an observation window. */
 public record ObservationGapFinding(Type type, int attemptIndex, Instant observedAt,
                                     List<String> evidenceRefs, String detail) {
-    public enum Type { MISSING_POLL, FAILED_POLL, PARTIAL_COLLECTION, STALE_SAMPLE, CONFLICTING_SNAPSHOT }
+    public enum Type { MISSING_POLL, FAILED_POLL, PARTIAL_COLLECTION, SOURCE_FAILURE, SOURCE_PARTIAL, SOURCE_UNAVAILABLE, STALE_SAMPLE, CONFLICTING_SNAPSHOT }
 
     public ObservationGapFinding {
         Objects.requireNonNull(type, "type is required");
