@@ -55,6 +55,36 @@ The capture ID selects the poll-attempt ledger. The operator must supply the cap
 
 Kafka client properties can contain credentials. Keep the file outside source control and restrict its file permissions. RecoveryGuard does not print its contents.
 
+Sensitive Kafka properties (`sasl.jaas.config`, `ssl.key.password`, and any `.password`, `.passwd`, `.secret`, or `.token` property) must use secret indirection:
+
+- `env:VARIABLE_NAME` reads the value from the process environment.
+- `file:/path` reads the first line of a restricted file.
+
+Literal credentials are rejected without echoing the value. Supported protocol values for validation are `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, and `SASL_SSL`; supported mechanisms are `PLAIN`, `SCRAM-SHA-256`, and `SCRAM-SHA-512`. Only `PLAINTEXT` has real Kafka integration evidence so far. See [kafka-security.md](kafka-security.md).
+
+## Evidence lifecycle commands
+
+`EvidenceLifecycleMain` manages retained evidence with role checks and audit records:
+
+```bash
+mvn --batch-mode --no-transfer-progress exec:java \
+  -Dexec.mainClass=com.recoveryguard.observer.EvidenceLifecycleMain \
+  '-Dexec.args=export --database ./data/recoveryguard.db --investigation <uuid> --output ./exports/evidence.json --role OPERATOR --actor alice'
+```
+
+| Command | Key options | Purpose |
+|---|---|---|
+| `export` | `--database`, `--investigation`, `--output`, optional `--key-file` or `--key-env` | Verified JSON or encrypted export |
+| `verify-export` | `--input`, optional key | Re-check record hashes and manifest |
+| `import-export` | `--input`, `--database`, optional key | Validate, import into one transaction, and re-verify |
+| `delete` | `--database`, `--investigation` | Delete one non-active investigation |
+| `cleanup` | `--database`, `--max-age-days`, optional `--max-investigations`, `--hold <uuid>` | Retention cleanup with active/held protection |
+| `backup` | `--database`, `--output` | Consistent online SQLite backup |
+| `restore` | `--database`, `--input` | Verify and restore a backup |
+| `audit` | `--database` | List append-only audit events |
+
+Role selection: `--role` or `RECOVERYGUARD_ROLE` (`VIEWER` default, `OPERATOR`, `ADMIN`). Actor: `--actor`, `RECOVERYGUARD_ACTOR`, or OS user name. Key values are never passed as command arguments. `VIEWER` can view/verify/audit; `OPERATOR` can export and backup/restore; `ADMIN` can also delete, cleanup, and import. Denials are recorded as `AUTHORIZATION_DENIED` audit events when possible. See [evidence-security.md](evidence-security.md) and [persistence-lifecycle.md](persistence-lifecycle.md).
+
 ## Output contract
 
 The command writes a human-readable summary to stderr. It writes the versioned JSON report to stdout or to the path set by --report. Every report is validated against [report schema v5](report-v5.schema.json) before it is written.

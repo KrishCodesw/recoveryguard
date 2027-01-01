@@ -14,7 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ObserverAdminReadOnlyBoundaryTest {
     private static final Set<String> DOCUMENTED_ALLOWLIST = Set.of(
             "describeCluster", "listTopics", "describeTopics", "describeFeatures",
-            "describeMetadataQuorum", "describeConfigs", "close");
+            "describeMetadataQuorum", "describeConfigs", "close",
+            "listPartitionReassignments", "describeLogDirs");
     private static final Pattern ADMIN_VARIABLE = Pattern.compile("\\bAdmin\\s+(\\w+)");
 
     @Test

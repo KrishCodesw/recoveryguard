@@ -60,15 +60,14 @@ public final class ClusterInfoMain {
             return 0;
         }
 
-        Properties properties = new Properties();
-        if (options.clientConfig() != null) {
-            try (InputStream input = Files.newInputStream(options.clientConfig())) {
-                properties.load(input);
-            } catch (IOException | IllegalArgumentException exception) {
-                error.println("Could not read Kafka client config: "
-                        + options.clientConfig());
-                return 2;
-            }
+        Properties properties;
+        try {
+            properties = com.recoveryguard.security.KafkaClientProperties.resolveForCapture(
+                    options.clientConfig(), System::getenv, options.bootstrapServers());
+        } catch (IllegalArgumentException exception) {
+            error.println("Invalid Kafka client config: "
+                    + SensitiveValueRedactor.redactText(exception.getMessage()));
+            return 2;
         }
 
         // The explicit CLI endpoint takes precedence over a value in the file.

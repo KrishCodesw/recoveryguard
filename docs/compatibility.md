@@ -28,6 +28,8 @@ The P13 workflow checks out Lab at full commit SHA `a19d86b30ee9042370962bec3a15
 
 This evidence does not establish compatibility with other Kafka versions or distributions, TLS/SASL profiles, Strimzi, Kubernetes, or customer topologies.
 
+Configuration validation for `SSL`, `SASL_PLAINTEXT`, and `SASL_SSL` with `PLAIN`, `SCRAM-SHA-256`, and `SCRAM-SHA-512` is implemented and unit-tested in [kafka-security.md](kafka-security.md). No real secured Kafka profile has been run, so those modes are **not** claimed as tested compatible modes here. The least-privilege ACL matrix is documented but not yet verified against a real secured Kafka cluster.
+
 ## Scenario coverage
 
 | Scenario | Lab evidence | Product integration |

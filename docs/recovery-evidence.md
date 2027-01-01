@@ -47,11 +47,43 @@ empty healthy quorum. The Observer records this source status in poll evidence.
 The API call only reads metadata; it does not change quorum membership or
 trigger an election.
 
-The current SQLite evidence schema is v4. The quorum fields extend the v4
-snapshot payload. Older v3 snapshots that do not contain the quorum field are
-read with quorum status `UNAVAILABLE`; the reader does not infer an empty
-quorum or a healthy quorum from a missing field. Existing v3 database
-compatibility remains covered by the schema migration and read tests.
+The snapshot also stores two Kafka operational metadata sources:
+
+- **Partition reassignment evidence** from `Admin.listPartitionReassignments()`.
+  Status is `COLLECTED`, `UNSUPPORTED`, `UNAVAILABLE`, or `ERROR`. For a
+  `COLLECTED` snapshot, each in-progress reassignment records replicas, adding
+  replicas, and removing replicas keyed by topic and partition. An empty map is
+  valid only for `COLLECTED`; unsupported, unavailable, and error states keep a
+  null map plus explicit detail. It describes in-progress reassignments only;
+  it does not prove that an ownership transfer completed, that data was copied,
+  or that a partition is healthy.
+- **Replica log-directory evidence** from `Admin.describeLogDirs(brokerIds)`.
+  Status is `COLLECTED`, `PARTIAL`, `UNSUPPORTED`, `UNAVAILABLE`, or `ERROR`.
+  Per-broker status is `COLLECTED`, `FAILED`, `UNAVAILABLE`, or `UNSUPPORTED`.
+  Each log directory records path, offline flag, Kafka error detail, replica
+  size and offset lag, and whether the replica is a future replica. A negative
+  Kafka offset-lag sentinel is mapped to unknown (`null`), never zero. An
+  offline directory or failed broker produces `PARTIAL`, not healthy. These
+  values are per-observation metadata; they do not prove durability or broker
+  health.
+
+The current SQLite evidence schema is v6. Older snapshot payloads that do not
+contain quorum or operational metadata fields are read with those evidence
+statuses as `UNAVAILABLE`; the reader does not infer an empty or healthy state
+from a missing field. Schema versions 3–6 are migrated or read by tests; newer
+or older unsupported versions are rejected. See
+[persistence-lifecycle.md](persistence-lifecycle.md) for the migration and
+compatibility policy.
+
+`OperationalMetadataComparator` produces deterministic deltas for reassignment
+and log-directory evidence. It compares only observations with `COLLECTED`
+scope and the same broker scope; non-collected states, different clusters,
+reversed timestamps, or different broker sets are recorded as comparison
+limitations and do not infer a transition. These advisory comparisons do not
+change `VerdictEngine` verdicts. The high-level report v5 keeps its existing
+fields and generic limitations text; the detailed operational evidence is in
+persisted snapshots and evaluated through the existing snapshot-field
+`UNCLASSIFIED_CHANGE` path when values change.
 
 The `FeatureMetadataEvidence` status is `COLLECTED`, `UNAVAILABLE`, or `ERROR`. A missing ELR entry is `NOT_REPORTED`; it is not proof that ELR is disabled. A supported ELR version without a finalized ELR level is `SUPPORTED_NOT_FINALIZED`. A positive finalized level is recorded as `ENABLED`.
 
@@ -159,11 +191,15 @@ A sequence number gives each entry a stable position. It does not establish caus
 
 | Table | Contents |
 |---|---|
-| `investigations` | Investigation ID, Kafka cluster ID, lifecycle status, timestamps, schema version, and RecoveryGuard version |
+| `investigations` | Investigation ID, optional capture ID and requested observation count, Kafka cluster ID, lifecycle status, timestamps, schema version, and RecoveryGuard version |
 | `observations` | Raw metadata snapshots in collection order |
 | `timeline_entries` | Reconstructed timeline entries linked to source observations |
+| `poll_attempts` | Append-only poll-attempt ledger keyed by capture ID |
+| `audit_events` | Append-only access, export, import, deletion, configuration, backup/restore, encryption, and authorization events |
 
 Observation indexes start at zero and must be contiguous. Timeline rows must link to an observation from the same investigation.
+
+The current schema is version 6. Migration, rollback, writer locking, retention, export/import, backup/restore, and corruption behaviour are defined in [persistence-lifecycle.md](persistence-lifecycle.md). Export/deletion controls, roles, audit events, encryption, and the threat model are in [evidence-security.md](evidence-security.md).
 
 ### Lifecycle
 
@@ -188,6 +224,11 @@ At startup, `recoverInterruptedInvestigations()` changes remaining `IN_PROGRESS`
 
 The implementation uses SQLite WAL mode, full synchronous writes, and a five-second busy timeout. It targets one RecoveryGuard process per database file. It is not a distributed database service.
 
+- Every write transaction acquires SQLite's write lock before dependent reads; concurrent writers cannot append duplicate indexes.
+- Failed writes roll back and preserve the last valid evidence state. Corrupt rows are rejected, never repaired into a positive verdict.
+
+See [persistence-lifecycle.md](persistence-lifecycle.md) for the exact write, migration, retention, export, and backup rules.
+
 ## 6. Evidence integrity is not data integrity
 
 | Term | Meaning |
@@ -207,7 +248,7 @@ An RG-00 result applies only to its recorded topology, configuration, workload, 
 
 ## 8. Tests
 
-Product tests cover snapshot validation, broker changes, leader changes, ISR changes, KRaft quorum collection states, quorum leader and voter changes, unchanged metadata, partition creation and deletion boundaries, cluster identity, timestamp order, deterministic timeline ordering, SQLite persistence, v3-to-v4 read compatibility, lifecycle transitions, and evidence hash verification.
+Product tests cover snapshot validation, broker changes, leader changes, ISR changes, KRaft quorum collection states, quorum leader and voter changes, reassignment and log-directory collection states, malformed/timeout/authorization/partial operational responses, unchanged metadata, partition creation and deletion boundaries, cluster identity, timestamp order, deterministic timeline ordering, SQLite persistence, legacy schema read/migration compatibility, lifecycle transitions, evidence hash verification, tamper detection, and failed-write rollback.
 
 
 ## Poll-attempt and source evidence
@@ -221,10 +262,12 @@ and completion times, status, evidence reference, and detail. Sources that were
 not attempted have no request timestamps.
 
 Core source results cover cluster identity, broker metadata, topic listing,
-partition metadata, feature metadata, and quorum metadata. An error is FAILED;
-unsupported and unavailable quorum results keep their own statuses. Sources
-completed before a failed request remain COMPLETE. Later sources are UNAVAILABLE. A missing
-topic list is not represented as an empty partition set.
+partition metadata, feature metadata, quorum metadata, reassignment metadata,
+and log-directory metadata. An error is FAILED; unsupported and unavailable
+results keep their own statuses. A partial log-directory response is PARTIAL.
+Sources completed before a failed request remain COMPLETE. Later sources are
+UNAVAILABLE. A missing topic list is not represented as an empty partition
+set.
 
 The deterministic observation-gap gate reports missing poll indexes, failed
 polls, partial source collection, conflicting snapshots, and stale samples.

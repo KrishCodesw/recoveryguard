@@ -59,10 +59,12 @@ The underlying immutable snapshot also stores extended metadata for bounded capt
 - broker rack labels when Kafka returns a non-empty rack value;
 - ELR and last-known ELR candidate IDs for each partition;
 - broker-supported feature ranges from Kafka `DescribeFeatures`;
-- cluster-finalized feature ranges and finalized feature epoch; and
+- cluster-finalized feature ranges and finalized feature epoch;
+- in-progress partition reassignment state (`replicas`, `addingReplicas`, `removingReplicas`) with `COLLECTED`/`UNSUPPORTED`/`UNAVAILABLE`/`ERROR` status;
+- per-broker log-directory state: path, offline flag, error detail, replica size, offset lag, and future-replica flag, with overall `COLLECTED`/`PARTIAL`/`UNSUPPORTED`/`UNAVAILABLE`/`ERROR` status; and
 - source broker, collection status, and any feature-collection error.
 
-The supported range is tied to the selected source broker. The finalized range is cluster-level evidence. A missing ELR entry is reported as `NOT_REPORTED`, not as proof that ELR is disabled. These extended fields are persisted in SQLite. The current line-oriented `MetadataSnapshotMain` output and high-level JSON report do not expose the complete extended snapshot.
+The supported range is tied to the selected source broker. The finalized range is cluster-level evidence. A missing ELR entry is reported as `NOT_REPORTED`, not as proof that ELR is disabled. Reassignment and log-directory evidence is persisted in SQLite schema v6; negative Kafka offset-lag values are stored as unknown, not zero. `PARTIAL` log-directory evidence is retained when a broker fails or a directory is offline. These fields are not added to report schema v5; the current line-oriented `MetadataSnapshotMain` output and high-level JSON report do not expose the complete extended snapshot. Snapshot changes are still visible to change detection as `UNCLASSIFIED_CHANGE`; the advisory comparator records non-comparable scope without inferring transitions and does not change verdicts.
 
 ```bash
 mvn --batch-mode --no-transfer-progress exec:java \
@@ -96,6 +98,7 @@ mvn --batch-mode --no-transfer-progress exec:java \
 - Each Admin API request has its own timeout. The collector retries a transient timeout or Kafka retriable error at most three times. Backoff is 100 ms, then 200 ms.
 - The overall `--deadline-ms` limit applies across the capture. A request receives only the time that remains before this deadline. If the deadline expires before a scheduled poll starts, the collector does not create an Admin client. It records that poll and all later scheduled polls as failed scheduler attempts.
 - Authorization failures are not retried. The failed source and exception type are retained in the poll evidence.
+- Operational metadata failure states are explicit: reassignment failure records `UNSUPPORTED`, `UNAVAILABLE`, or `ERROR`; log-directory failure records `PARTIAL` when another broker or directory succeeded, and keeps offline/error detail. Missing futures, malformed responses, and null maps are not converted to empty healthy results.
 - A null, malformed, or incomplete response is not converted to an empty collection. The affected source is marked failed. If earlier sources completed, the poll is marked partial. A partial poll cannot support a healthy observer status.
 - The Admin client closes after each poll. Its close wait uses the remaining investigation deadline and is capped at five seconds. After the deadline, the client receives an immediate-close request.
 - SQLite connections are opened for one store operation and closed by try-with-resources.
@@ -116,7 +119,22 @@ ssl.truststore.location=<path>
 ssl.truststore.password=<secret supplied by deployment>
 ```
 
-This is a property example, not a secret-management solution. Do not commit credentials, private keys, passwords, or customer certificates. Use customer-controlled secret storage and suitable file permissions.
+Sensitive values (`sasl.jaas.config`, `ssl.key.password`, any `.password`, `.secret`, or `.token` property) must not be written literally. Use secret indirection instead:
+
+```properties
+security.protocol=SASL_SSL
+sasl.mechanism=PLAIN
+sasl.jaas.config=env:RECOVERYGUARD_KAFKA_JAAS
+ssl.truststore.location=/etc/recoveryguard/truststore.jks
+ssl.truststore.password=file:/run/secrets/truststore-password
+```
+
+- `env:NAME` reads the value from the process environment.
+- `file:/path` reads the first line of a restricted file.
+- Literal credential values are rejected with a diagnostic naming only the property, never the value.
+- Configuration is resolved at process start. To rotate a secret, update the environment variable or file and start a new invocation; active clients are not hot-reloaded.
+
+Supported protocol/mechanism configuration validation: `PLAINTEXT`, `SSL`, `SASL_PLAINTEXT`, `SASL_SSL`; `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`. Only `PLAINTEXT` has real Kafka integration evidence today; secured modes are not yet claimed in [compatibility.md](compatibility.md). See [kafka-security.md](kafka-security.md) for the ACL permission matrix, denial behaviour, rotation procedure, and the pending real secured-profile integration requirement.
 
 ## 6. Capture lifecycle
 
@@ -165,6 +183,8 @@ The Observer's direct Kafka `Admin` calls are restricted to this read-only allow
 | `describeFeatures` | Read broker and finalized feature metadata |
 | `describeMetadataQuorum` | Read KRaft quorum metadata |
 | `describeConfigs` | Read topic configuration metadata |
+| `listPartitionReassignments` | Read in-progress partition reassignment state and progress |
+| `describeLogDirs` | Read broker log directories, offline directory state, and replica lag |
 | `close` | Release the Admin client |
 
 The Maven test `ObserverAdminReadOnlyBoundaryTest` scans Observer production sources for calls on variables typed as Kafka `Admin` and rejects methods outside this allowlist. A negative regression case proves that a mutating call such as `deleteTopics` is rejected. Any new Admin API method requires security review and a corresponding allowlist/documentation update.
@@ -173,12 +193,13 @@ The Maven test `ObserverAdminReadOnlyBoundaryTest` scans Observer production sou
 
 - Use a dedicated least-privilege Kafka identity.
 - Protect client configuration and evidence files.
-- Do not store secrets in command history or logs.
+- Do not store secrets in command history or logs; use `env:`/`file:` indirection from [kafka-security.md](kafka-security.md).
 - Keep the database outside the monitored Kafka cluster.
-- Restrict access to investigation reports.
+- Restrict access to investigation reports and exports.
 - Use TLS and approved authentication outside local test environments.
-- Monitor disk capacity for database and report output.
+- Monitor disk capacity for database, report, backup, and export output; see [persistence-lifecycle.md](persistence-lifecycle.md).
 - Do not expose Kafka endpoints to untrusted networks.
+- Use the role-gated lifecycle CLI for verified export/import, controlled deletion, retention cleanup, and backup/restore; see [evidence-security.md](evidence-security.md).
 
 ## 11. Troubleshooting
 
@@ -206,4 +227,4 @@ The Lab is a test fixture, not a Product runtime dependency. Product evaluates s
  
 ## 13. Evidence file access controls
 
-The SQLite database, its `-wal`/`-shm` sidecars, and JSON reports contain sensitive operational metadata. Store them in owner-controlled directories. On POSIX systems, use `0700` for database/report directories and `0600` for database, sidecar, and report files; use equivalent restrictive ACLs on Windows. Grant access only to the RecoveryGuard service account and authorized investigators. Apply the same restrictions to backups and exports. Do not publish real evidence as CI artifacts; repository CI uses synthetic fixtures. These permissions are operator-enforced and are not automatically configured by the prototype.
+The SQLite database, its `-wal`/`-shm` sidecars, JSON reports, backups, and exports contain sensitive operational metadata. Store them in owner-controlled directories. On POSIX systems, use `0700` for database/report directories and `0600` for database, sidecar, and report files; use equivalent restrictive ACLs on Windows. Grant access only to the RecoveryGuard service account and authorized investigators. Apply the same restrictions to backups and exports. Do not publish real evidence as CI artifacts; repository CI uses synthetic fixtures. These permissions are operator-enforced and are not automatically configured by the prototype. For encrypted exports, host-volume encryption for the live database, deletion limits, roles, audit events, and the threat model, see [evidence-security.md](evidence-security.md).

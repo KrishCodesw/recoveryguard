@@ -66,16 +66,15 @@ public final class MetadataSnapshotMain {
             return 2;
         }
 
-        Properties properties = new Properties();
-        if (clientConfig != null) {
-            try (InputStream input = Files.newInputStream(clientConfig)) {
-                properties.load(input);
-            } catch (IOException exception) {
-                error.println("Could not read Kafka client config: " + clientConfig);
-                return 2;
-            }
+        Properties properties;
+        try {
+            properties = com.recoveryguard.security.KafkaClientProperties.resolveForCapture(
+                    clientConfig, System::getenv, bootstrapServers);
+        } catch (IllegalArgumentException exception) {
+            error.println("Invalid Kafka client config: "
+                    + SensitiveValueRedactor.redactText(exception.getMessage()));
+            return 2;
         }
-        properties.setProperty("bootstrap.servers", bootstrapServers);
 
         try {
             ClusterMetadataSnapshot snapshot =

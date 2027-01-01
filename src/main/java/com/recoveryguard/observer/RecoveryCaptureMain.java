@@ -1,5 +1,6 @@
 package com.recoveryguard.observer;
 
+import com.recoveryguard.security.KafkaClientProperties;
 import com.recoveryguard.security.SensitiveValueRedactor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -79,16 +80,15 @@ public final class RecoveryCaptureMain {
             return ExitCodes.INVALID_INPUT;
         }
 
-        Properties properties = new Properties();
-        if (options.clientConfig() != null) {
-            try (InputStream input = Files.newInputStream(options.clientConfig())) {
-                properties.load(input);
-            } catch (IOException exception) {
-                error.println("Could not read Kafka client config: " + options.clientConfig());
-                return ExitCodes.INVALID_INPUT;
-            }
+        Properties properties;
+        try {
+            properties = KafkaClientProperties.resolveForCapture(
+                    options.clientConfig(), System::getenv, options.bootstrapServers());
+        } catch (IllegalArgumentException exception) {
+            error.println("Invalid Kafka client config: "
+                    + SensitiveValueRedactor.redactText(exception.getMessage()));
+            return ExitCodes.INVALID_INPUT;
         }
-        properties.setProperty("bootstrap.servers", options.bootstrapServers());
 
         UUID captureId = null;
         SQLiteEvidenceStore store = null;
@@ -98,6 +98,13 @@ public final class RecoveryCaptureMain {
             store = new SQLiteEvidenceStore(options.database(), PRODUCT_VERSION);
             store.initialize();
             store.recoverInterruptedInvestigations();
+            store.appendAuditEvent(com.recoveryguard.security.EvidenceAccessControl.actorFromEnvironment(),
+                    com.recoveryguard.persistence.AuditEvent.AuditAction.CONFIG_CHANGE,
+                    "capture", null,
+                    com.recoveryguard.persistence.AuditEvent.AuditOutcome.SUCCESS,
+                    options.clientConfig() == null
+                            ? "Capture started with CLI bootstrap and no client config file"
+                            : "Capture started with client config using validated secret indirection");
 
             KafkaMetadataSnapshotCollector collector = new KafkaMetadataSnapshotCollector();
             captureId = UUID.randomUUID();
@@ -256,6 +263,11 @@ public final class RecoveryCaptureMain {
                 throw new IllegalArgumentException("unsupported Product evidence schema version: "
                         + metadata.schemaVersion());
             }
+            store.appendAuditEvent(com.recoveryguard.security.EvidenceAccessControl.actorFromEnvironment(),
+                    com.recoveryguard.persistence.AuditEvent.AuditAction.ACCESS,
+                    "investigation", metadata.investigationId().toString(),
+                    com.recoveryguard.persistence.AuditEvent.AuditOutcome.SUCCESS,
+                    "Evaluated stored evidence");
             List<ClusterMetadataSnapshot> snapshots = store.loadObservations(metadata.investigationId());
             if (snapshots.size() < 2) {
                 throw new IllegalArgumentException("evidence bundle must contain at least two observations");
@@ -499,7 +511,9 @@ public final class RecoveryCaptureMain {
                         "Snapshots are separate Admin API observations, not an atomic cluster view.",
                         "Metadata does not prove record integrity or acknowledged-write durability.",
                         "Timeline order does not prove causality.",
-                        "Kafka broker version is not exposed by the Admin API evidence used by this report."
+                        "Kafka broker version is not exposed by the Admin API evidence used by this report.",
+                        "Reassignment, replica lag, and log-directory evidence describe observed metadata only; they do not prove ownership transfer, data durability, or a healthy broker.",
+                        "Unsupported, unavailable, or partial operational metadata is retained explicitly and is not treated as empty or healthy."
                 )).distinct().sorted().toList()
         );
     }
