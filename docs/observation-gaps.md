@@ -41,8 +41,8 @@ The deterministic `ObservationGapAnalyzer` reports:
 - stale samples when a maximum sample age is configured;
 - conflicting snapshots with the same sample timestamp but different refs.
 
-Without a configured cadence, elapsed time alone does not prove a missing poll.
-Without a maximum sample age, no stale-sample finding is inferred.
+Without a configured cadence, elapsed time alone does not prove a missing
+poll. Without a maximum sample age, no stale-sample finding is inferred.
 
 The evaluator always emits `EVIDENCE_OBSERVATION_GAPS`. It returns PASS only
 when no configured gap rule finds a problem. A gap makes dependent recovery
@@ -78,8 +78,15 @@ the overall attempt start and completion times.
 The evidence is observational. It does not prove atomic cluster state,
 causality, record integrity, or events that start and end between polls.
 
+## Feature metadata preflight
 
-The Lab integration performs a feature-metadata preflight before its stable
-capture. It requires two consecutive snapshots with the same finalized feature
-epoch. A real feature-epoch change remains an unclassified metadata change and
-must not be hidden by the preflight.
+The Lab feature-metadata preflight collects snapshots without waiting for
+`finalizedFeaturesEpoch` to remain stable. Kafka can advance this epoch during
+a metadata snapshot reload even when finalized feature values remain equal.
+The Product retains the epoch as source evidence, but an epoch-only difference
+does not create a semantic feature-change event.
+
+The Product compares finalized feature ranges across observations. It compares
+broker-supported feature ranges only when both observations identify the same
+known source broker. A change in the responding broker alone does not prove a
+feature change.
