@@ -134,9 +134,9 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [x] Validate ELR-aware leader recovery and candidate eligibility in a controlled RG-05 network-isolation experiment. Three repetitions passed in [Lab run 49649246386](https://github.com/KrishCodesw/recoveryguard-lab/actions/runs/49649246386).
 - [x] KRaft quorum status, leader, voters, and metadata high-watermark/lag evidence. Product integration passed on the P13 merge commit in [run 49321002306](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002306).
 - [x] Capture broker rack labels returned by Kafka metadata.
-- [ ] Map rack labels to verified independent failure domains for an availability-zone claim.
-- [ ] Observation gaps, stale intervals, and source-level collection failures outside the tested RG-08 path.
-- [ ] Transaction coordinator and transaction-state evidence required by RG-09.
+- [ ] Map rack labels to verified independent failure domains for an availability-zone claim. The failure-domain contract is implemented in [FailureDomainMapping](../src/main/java/com/recoveryguard/evidence/FailureDomainMapping.java) and [FailureDomainAssessment](../src/main/java/com/recoveryguard/evidence/FailureDomainAssessment.java), but no real infrastructure mapping exists; RG-07 remains BLOCKED.
+- [x] Observation gaps, stale intervals, and source-level collection failures outside the tested RG-08 path. `ObservationGapAnalyzer` emits `SOURCE_FAILURE`, `SOURCE_PARTIAL`, and `SOURCE_UNAVAILABLE` findings with evidence references; see [observation gaps](observation-gaps.md#source-level-collection-findings-p148), [ObservationGapAnalyzerTest](../src/test/java/com/recoveryguard/evidence/ObservationGapAnalyzerTest.java), and passing [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Unit/CI evidence only; real-cluster scenario evidence outside RG-08 is not claimed.
+- [ ] Transaction coordinator and transaction-state evidence required by RG-09. The evidence contract is documented in [TransactionEvidenceContract](../src/main/java/com/recoveryguard/evidence/TransactionEvidenceContract.java) and [blockers](blockers.md), but the Observer does not collect this evidence and the transactional workload/verifier is unavailable; RG-09 remains BLOCKED.
 
 ### Runtime behaviour
 
@@ -178,15 +178,15 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 ### Production release gate
 
-- [ ] TLS and supported SASL modes are tested against a real secured Kafka profile.
-- [ ] Least-privilege Kafka ACLs are documented and tested for every Admin API operation.
-- [ ] Secret injection and rotation are documented and tested.
-- [ ] Evidence at rest is protected using an approved encryption model.
-- [ ] Evidence export and deletion controls are implemented.
-- [ ] Access to investigations and reports is authenticated and authorized.
-- [ ] Audit events cover access, export, deletion, and configuration changes.
-- [ ] Threat model covers malicious evidence, compromised credentials, tampered storage, and denial-of-service inputs.
-- [ ] Vulnerability reporting and dependency update policy are defined.
+- [ ] TLS and supported SASL modes are tested against a real secured Kafka profile. Client-property validation and secret indirection are unit-tested, but the real secured Kafka profile has not been run; see [kafka security](kafka-security.md).
+- [ ] Least-privilege Kafka ACLs are documented and tested for every Admin API operation. The ACL matrix is documented in [kafka security](kafka-security.md#4-least-privilege-admin-api-permission-matrix); real secured-cluster ACL verification is pending.
+- [ ] Secret injection and rotation are documented and tested. Documentation and configuration unit tests exist in [kafka security](kafka-security.md#2-secret-injection), but real credential-rotation testing against a secured broker has not been run.
+- [x] Evidence at rest is protected using an approved encryption model. The boundary and key model are defined in [evidence security](evidence-security.md#1-encryption-boundary-and-key-model): host-volume encryption for database files and built-in authenticated `RGXENC1` AES-256-GCM for portable exports. Encryption/key-failure tests pass in [EvidenceEncryptionTest](../src/test/java/com/recoveryguard/security/EvidenceEncryptionTest.java) and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Host-volume encryption remains an operator control not exercised by repository tests.
+- [x] Evidence export and deletion controls are implemented. See [EvidenceLifecycleService](../src/main/java/com/recoveryguard/persistence/EvidenceLifecycleService.java), [EvidenceLifecycleMain](../src/main/java/com/recoveryguard/observer/EvidenceLifecycleMain.java), [evidence security](evidence-security.md#2-export-and-deletion-semantics), [EvidenceLifecycleCliTest](../src/test/java/com/recoveryguard/observer/EvidenceLifecycleCliTest.java), [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java), passing [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479), and passing [Security minimum](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593760).
+- [x] Access to investigations and reports is authenticated and authorized. The approved local deployment authenticates through the operating-system account and file permissions, and the role policy gates lifecycle actions; see [evidence security](evidence-security.md#3-authentication-authorization-and-roles), [EvidenceAccessControlTest](../src/test/java/com/recoveryguard/security/EvidenceAccessControlTest.java), [EvidenceLifecycleCliTest](../src/test/java/com/recoveryguard/observer/EvidenceLifecycleCliTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). There is no network service, SSO, or multi-user session layer; OS identity remains the authentication boundary.
+- [x] Audit events cover access, export, deletion, and configuration changes. Append-only audit events and role-denial records are implemented in [EvidenceLifecycleService](../src/main/java/com/recoveryguard/persistence/EvidenceLifecycleService.java), [EvidenceLifecycleMain](../src/main/java/com/recoveryguard/observer/EvidenceLifecycleMain.java), and [RecoveryCaptureMain](../src/main/java/com/recoveryguard/observer/RecoveryCaptureMain.java); covered by [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java), [EvidenceLifecycleCliTest](../src/test/java/com/recoveryguard/observer/EvidenceLifecycleCliTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Threat model covers malicious evidence, compromised credentials, tampered storage, and denial-of-service inputs. See the threat-to-mitigation/test table in [evidence security](evidence-security.md#5-threat-model) and supporting [RecordEvidenceBoundaryTest](../src/test/java/com/recoveryguard/observer/RecordEvidenceBoundaryTest.java), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Residual risks remain documented.
+- [x] Vulnerability reporting and dependency update policy are defined. See [vulnerability policy](vulnerability-policy.md) and passing [Security minimum](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593760) (Gitleaks, OSV, SpotBugs).
 
 ## 8. Performance and scale
 
@@ -203,13 +203,13 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 ## 9. Persistence and evidence lifecycle
 
-- [x] Version the database schema and report schema. SQLite schema v4 and CLI report schema v5 are implemented. See [evidence model](recovery-evidence.md), [report schema](report-v5.schema.json), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149).
-- [ ] Define migration and rollback behaviour.
-- [ ] Define database locking and concurrent-writer behaviour.
-- [ ] Define retention, cleanup, and disk-full behaviour.
-- [ ] Define export format and integrity verification after export.
-- [ ] Define backup and restore procedures.
-- [ ] Test recovery from interrupted writes and corrupted evidence.
+- [x] Version the database schema and report schema. SQLite schema v6 and CLI report schema v5 are implemented. See [persistence lifecycle](persistence-lifecycle.md#1-schema-versions-and-compatibility-policy), [report schema](report-v5.schema.json), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Define migration and rollback behaviour. See [persistence lifecycle](persistence-lifecycle.md#2-migration-and-rollback-behaviour), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Migrations are forward-only and transactional; downgrade requires restore from backup.
+- [x] Define database locking and concurrent-writer behaviour. See [persistence lifecycle](persistence-lifecycle.md#3-writer-model-and-locking), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java) (concurrent-writer test), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Define retention, cleanup, and disk-full behaviour. See [persistence lifecycle](persistence-lifecycle.md#4-retention-cleanup-and-disk-full-behaviour), [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Disk-full was exercised with a failing SQLite write trigger, not physical volume exhaustion.
+- [x] Define export format and integrity verification after export. See [persistence lifecycle](persistence-lifecycle.md#5-portable-export-format-and-verification), [EvidenceLifecycleService](../src/main/java/com/recoveryguard/persistence/EvidenceLifecycleService.java), [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java), [EvidenceLifecycleCliTest](../src/test/java/com/recoveryguard/observer/EvidenceLifecycleCliTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Define backup and restore procedures. See the runbook in [operations runbooks](runbooks.md#5-backup-and-restore), [persistence lifecycle](persistence-lifecycle.md#6-backup-and-restore), [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java) (online backup, restore, corrupt-backup rejection), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Test recovery from interrupted writes and corrupted evidence. See [persistence lifecycle](persistence-lifecycle.md#7-interrupted-writes-and-corrupted-evidence), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java), [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java), [SQLiteEvidenceStoreTest](../src/test/java/com/recoveryguard/persistence/SQLiteEvidenceStoreTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Tests cover failed-write rollback, restart interruption marking, corrupted stored evidence, corrupt backups, and malformed exports; uncommitted WAL frames remain resolved by SQLite.
 - [x] Keep evidence outside the Kafka cluster under investigation. See [architecture persistence boundary](architecture.md#8-persistence-and-evidence-integrity) and [Observer operations](observer.md#10-operational-security).
 - [x] State that hashes alone do not provide source authenticity or tamper-proof storage. See [architecture persistence limits](architecture.md#8-persistence-and-evidence-integrity) and [validation contract](validation-contract.md#32-stored-evidence-integrity).
 
@@ -223,7 +223,7 @@ Implement only when the Kafka API and target version provide a reliable source. 
 - [x] Provide clear distinction between recovery status and data-integrity status. See [CLI reference](cli.md), [report schema v5](report-v5.schema.json), and [Product Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149).
 - [x] Provide human-readable summary and machine-readable output. See [CLI reference](cli.md), [report schema v5](report-v5.schema.json), and [Product Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149).
 - [x] Ensure output never claims more than the evidence proves. See [CLI reference](cli.md), [report schema v5](report-v5.schema.json), and [Product Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149).
-- [ ] Define backward compatibility and schema migration policy.
+- [x] Define backward compatibility and schema migration policy. See [persistence lifecycle](persistence-lifecycle.md#1-schema-versions-and-compatibility-policy), [release policy](release-policy.md#1-versioning-policy), [PersistenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/PersistenceLifecycleTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). SQLite schema v3–v6 migrations are tested; newer or older unsupported versions are rejected.
 
 ## 11. Build, CI, and supply chain
 
@@ -255,14 +255,14 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 ### Production release gate
 
-- [ ] Define the supported deployment model. The current product is a local Java CLI, not a distributed Agent platform.
-- [ ] Provide a container image only after the runtime and security model are defined.
-- [ ] Define installation, upgrade, rollback, and uninstall procedures.
-- [ ] Define health checks, logs, metrics, and alerting.
-- [ ] Define backup, restore, retention, and incident response.
-- [ ] Define supported Kafka distributions, broker versions, authentication modes, and topologies.
-- [ ] Publish a version, changelog, license, SBOM, and release artifacts.
-- [ ] Publish known limitations and support policy.
+- [x] Define the supported deployment model. The current product is a local Java CLI, not a distributed Agent platform. See [operations](operations.md#1-deployment-model), [compatibility](compatibility.md#support-matrix-p147), and [support policy](support-policy.md).
+- [x] Provide a container image only after the runtime and security model are defined. Decision: no container image is provided for this release; the local CLI deployment boundary is defined in [operations](operations.md#container-image-decision), and no container support is claimed.
+- [ ] Define installation, upgrade, rollback, and uninstall procedures. Procedures are defined in [operations runbooks](runbooks.md), but the clean-environment installation/upgrade/rollback exercise required by the P14 plan has not been retained in CI or a production-like environment.
+- [x] Define health checks, logs, metrics, and alerting. See [operations](operations.md#3-health-checks), [operations telemetry](operations.md#4-structured-telemetry), [operations alerting](operations.md#5-alerting), [RecoveryCaptureMainTest](../src/test/java/com/recoveryguard/observer/RecoveryCaptureMainTest.java), and passing [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Alerting is operator policy; there is no built-in metrics endpoint, alert-manager integration, or JSON-lines application log.
+- [x] Define backup, restore, retention, and incident response. See [operations runbooks](runbooks.md#5-backup-and-restore), [runbooks retention](runbooks.md#6-retention-and-cleanup), [runbooks incident response](runbooks.md#7-incident-response), [persistence lifecycle](persistence-lifecycle.md), [EvidenceLifecycleTest](../src/test/java/com/recoveryguard/persistence/EvidenceLifecycleTest.java), and [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Define supported Kafka distributions, broker versions, authentication modes, and topologies. See the support matrix in [compatibility](compatibility.md#support-matrix-p147), with tested, compatible-but-untested, unsupported, and BLOCKED states recorded on the exact revisions.
+- [ ] Publish a version, changelog, license, SBOM, and release artifacts. Version, changelog, licence, SBOM/release tooling, and policy exist in [release policy](release-policy.md), [CHANGELOG](../CHANGELOG.md), and [LICENSE](../LICENSE), but no release workflow run, signed artifact, or published release exists; release workflow execution and signing remain pending.
+- [x] Publish known limitations and support policy. See [support policy](support-policy.md) and the limitations in [compatibility](compatibility.md) and [operations](operations.md#6-limitations). This is a research-prototype support statement, not a production SLA.
 
 ## 13. Documentation and project governance
 
@@ -279,32 +279,32 @@ Implement only when the Kafka API and target version provide a reliable source. 
 
 **Change-control rule:** All changes must use a short-lived branch and a pull request. Direct commits to `main` are not permitted.
 
-## 14. Current audit baseline — 2026-12-17
+## 14. Current audit baseline — 2027-01-01
 
-This section records current main revisions, the Lab commit pinned by P13, and the latest verified workflows. A cancelled or in-progress workflow is not a pass.
+This section records current main revisions, the Lab commit pinned by P13, and the latest verified workflows. A cancelled, skipped, failed, or in-progress workflow is not a pass.
 
 Current source revisions:
-- Product main: [3d4c9d7049f8d7403e4d3576fe600d26effdf85e](https://github.com/KrishCodesw/recoveryguard/commit/3d4c9d7049f8d7403e4d3576fe600d26effdf85e).
-- Product P13 integration candidate: [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39). The exact tested Product SHA is recorded by the candidate workflow.
-- P13 pinned Lab and current Lab main: [e1179c2add3d9a150f3493eca4a1eb29dd86e2c3](https://github.com/KrishCodesw/recoveryguard-lab/commit/e1179c2add3d9a150f3493eca4a1eb29dd86e2c3).
+- Product main: [97622afc0bd5adcd4d5d4878c2e619167c95b514](https://github.com/KrishCodesw/recoveryguard/commit/97622afc0bd5adcd4d5d4878c2e619167c95b514), after merging PRs #43, #44, and #45.
+- P13 workflow Lab pin: [a19d86b30ee9042370962bec3a15d46a0eff55fd](https://github.com/KrishCodesw/recoveryguard-lab/commit/a19d86b30ee9042370962bec3a15d46a0eff55fd). Current recorded Lab main is listed in [compatibility.md](compatibility.md).
 
 ### Product repository
 
 - [x] Product and Lab are separate repositories.
-- [x] Product collects broker rack labels, partition ELR/last-known ELR candidates, broker-supported/finalized feature metadata, and KRaft quorum metadata through Kafka Admin APIs.
-- [x] Product persists extended metadata and poll evidence in SQLite schema v4 and emits CLI report schema v5.
-- [x] Product Maven CI passed on the P13 merge commit in [run 49321002149](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002149).
-- [x] Product KRaft quorum integration passed on the P13 merge commit in [run 49321002306](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002306).
-- [x] Product Security minimum workflow passed on the P13 merge commit in [run 49321002947](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002947).
-- [x] P13 RG-02 three-run Product/Lab evidence comparison passed in [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). The run retained its RG-02 evidence artifact.
-- [ ] P13 RG-00, RG-01, RG-06, and RG-08 Product integration job was cancelled. See [run 49298305048](https://github.com/KrishCodesw/recoveryguard/actions/runs/49298305048). Cancellation is not a pass.
-- [ ] P13 complete seven-scenario integration is pending in [PR #39](https://github.com/KrishCodesw/recoveryguard/pull/39). The candidate workflow pins Lab commit `e1179c2add3d9a150f3493eca4a1eb29dd86e2c3`; no new Product integration pass is claimed until the full workflow succeeds and its run link is recorded in [compatibility.md](compatibility.md).
-- [ ] Post-merge Observer integration on Product main was cancelled before the Observer step completed. [Run 49321002581](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581) retained [artifact 16777091198](https://github.com/KrishCodesw/recoveryguard/actions/runs/49321002581/artifacts/16777091198); the artifact is not a scenario pass.
+- [x] Product implements operational metadata evidence models and collector support for reassignment, log-directory, and source-level collection evidence. See [Observer operations](observer.md), [recovery evidence](recovery-evidence.md), and main [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479). Real Kafka integration for these advanced sources remains open under L130–L132.
+- [x] Product persists evidence in SQLite schema v6 and emits CLI report schema v5. See [persistence lifecycle](persistence-lifecycle.md) and main [Maven CI](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479).
+- [x] Product Maven CI passed on Product main in [run 53103593479](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593479): 259 tests, 0 failures, 0 errors, 0 skipped; shaded JAR built and `--help` smoke test passed.
+- [x] Product KRaft quorum integration passed on Product main in [run 53103593762](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593762). Evidence artifact `kraft-quorum-evidence-53103593762-1` was retained.
+- [x] Product Security minimum workflow passed on Product main in [run 53103593760](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593760): read-only Admin API boundary, Gitleaks secret scan, OSV dependency scan, and SpotBugs static analysis.
+- [x] Synthetic metadata benchmark workflow passed on Product main in [run 53103593409](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593409). Artifacts `observer-synthetic-benchmark` retained `small` and `medium` summaries and raw results. This is synthetic in-process evidence only; it is not a real Kafka/Lab workload benchmark, so L193–L202 remain open.
+- [x] P13 RG-02 three-run Product/Lab evidence comparison passed on the PR #45 head in [run 53103089132](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103089132), retaining artifact `p13-rg02-evidence-53103089132-1`. RG-04 and RG-05 live Product/Lab integration also passed in that run, retaining artifact `p13-rg04-rg05-evidence-53103089132-1`. These are PR-head runs, not post-merge main runs.
 - [x] Historical Product/Lab integrations passed five RG-06 evaluations in [run 47523018475](https://github.com/KrishCodesw/recoveryguard/actions/runs/47523018475) and five RG-08 comparisons in [run 47612092604](https://github.com/KrishCodesw/recoveryguard/actions/runs/47612092604).
-- [ ] A stable public service API is not defined. The version 5 JSON report is a CLI contract, not a public API.
+- [ ] P13 RG-00, RG-01, RG-06, and RG-08 Product integration job failed on the PR #44 and PR #45 heads in [run 53103089094](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103089094) and [run 53103089132](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103089132). The run retained artifact `p13-observer-evidence-53103089132-1`, but the job failure is not a pass.
+- [ ] Post-merge Observer integration on Product main failed in [run 53103593485](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103593485). The RG-00 failure capture failed the required gap assertion because `MISSING_POLL` was reported when poll starts exceeded cadence; the report recorded `recoveryVerdict=INCONCLUSIVE`. Artifact `observer-integration-evidence-53103593485-1` was retained; the artifact is not a scenario pass.
+- [ ] P13 complete seven-scenario integration gate was skipped in the PR #45 run; complete integration acceptance remains open. See [run 53103089132](https://github.com/KrishCodesw/recoveryguard/actions/runs/53103089132).
+- [x] A stable public service API is not defined. The version 5 JSON report, telemetry schema v1, and evidence export format v1 are versioned CLI/offline contracts, not a public service API. See [release policy](release-policy.md#2-public-api-decision).
 - [x] RG-04 and RG-05 have accepted three-run Lab evidence. RG-04 is accepted for the dedicated-controller experiment; RG-05 is accepted for network isolation only.
-- [ ] Detailed compatibility is limited to the exact Kafka 4.4.0, JDK 17, and Docker Compose profiles in [docs/compatibility.md](compatibility.md).
-- [ ] Level B security, deployment, support, and operating controls remain open.
+- [ ] Detailed compatibility remains limited to the exact tested Kafka 4.4.0, JDK 17, and Docker Compose profiles in [docs/compatibility.md](compatibility.md). The expanded matrix records all other combinations as compatible-but-untested, unsupported, or BLOCKED.
+- [ ] Level B security, deployment, support, and operating controls remain open: real secured Kafka integration (L181–L183), real performance/scale benchmarks (L193–L202), clean-environment operations validation (L260), and published/signed release artifacts (L264) are not retained, and RG-03/RG-07/RG-09 remain BLOCKED.
 
 ### Lab repository
 
@@ -321,7 +321,11 @@ Current source revisions:
 
 ### Level A disposition
 
-Level A is **not signed off**. The Lab repetition gate for RG-04 and RG-05 is closed. Current Product Observer integration and other applicable Level A requirements remain open. RG-03, RG-07, and RG-09 remain blocked by missing infrastructure or test systems.
+Level A is **not signed off**. The Lab repetition gate for RG-04 and RG-05 is closed. Current Product Observer integration and the RG-00/RG-01/RG-06/RG-08 Product integration job are failing, and RG-03, RG-07, and RG-09 remain blocked by missing infrastructure or test systems.
+
+### Level B disposition
+
+Level B is **not complete and not production-approved**. Merged P14 implementation and documentation close the evidence-contract and local lifecycle/security definition items listed in the checklist above with passing main Maven CI, Security minimum, KRaft integration, and synthetic benchmark runs. Items requiring real secured Kafka profiles, real Kafka/Lab workload benchmarks, clean-environment operational validation, published/signed release artifacts, or unavailable external infrastructure remain unchecked.
 
 The [Final Experiment Report](final-report.md) gives the objective, topology, repetitions, result, evidence, claim limits, and built-versus-target architecture for each scenario.
 
