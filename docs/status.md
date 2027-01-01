@@ -8,6 +8,17 @@
 
 This register lists every unchecked box in [Definition of Done](definition-of-done.md). IDs use the current source line number. A checked item must have an evidence link in the Definition of Done.
 
+## P14 Level B local implementation status (branch `p14/level-b-foundation-b`)
+
+The eight P14 Level B work packages (P14.1–P14.8) have local implementation, documentation, and unit-test evidence only. No CI run link, real secured Kafka profile run, real Kafka/Lab benchmark run, release candidate workflow run, or clean-environment install/upgrade/rollback exercise has been retained for these branches. Docker/Lab infrastructure was unavailable locally. Therefore **every Level B DoD checkbox remains unchecked** and the status register below remains open/blocked; local unit tests do not satisfy DoD items that require CI/integration/real-infrastructure evidence.
+
+Contracts/designs delivered locally (not closing items without the evidence required above):
+
+- P14.5: synthetic benchmark harness and `docs/performance.md`; real Kafka/Lab benchmark and published limits still required (L193–L202 open).
+- P14.6: local CLI deployment model, `--metrics` telemetry, `docs/operations.md`, `docs/runbooks.md`; clean-environment install/upgrade/rollback and CI evidence still required (L258–L262 open).
+- P14.7: expanded compatibility matrix, API boundary/versioning/release policy, SBOM/checksum/provenance scripts and workflows (not yet executed in CI); signed release and CI evidence still required (L263–L265, L304, L306, L307 open).
+- P14.8: failure-domain contract, transaction evidence contract, source-level gap findings/tests, topology profiles, and blocker records; RG-03/RG-07/RG-09 remain **BLOCKED** (L137, L138, L139, L156, L316, L319, L320 open/blocked).
+
 ## Current disposition
 
 **Level A is not signed off.**

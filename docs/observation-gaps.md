@@ -90,3 +90,20 @@ The Product compares finalized feature ranges across observations. It compares
 broker-supported feature ranges only when both observations identify the same
 known source broker. A change in the responding broker alone does not prove a
 feature change.
+
+## Source-level collection findings (P14.8)
+
+`ObservationGapAnalyzer` now emits source-level findings for every non-complete
+source result in a poll attempt, in addition to the poll-level findings:
+
+- `SOURCE_FAILURE` for a `FAILED` source;
+- `SOURCE_PARTIAL` for a `PARTIAL` source;
+- `SOURCE_UNAVAILABLE` for `UNAVAILABLE` or `UNSUPPORTED` sources.
+
+Each finding carries the poll attempt evidence reference, the source evidence
+reference when present, the source name, status, and detail. Findings are
+deterministic and do not infer causes or unseen events. This covers source
+failure, partial response, unavailable/unsupported metadata, stale intervals,
+and missing polls beyond the RG-08 path; unit tests in
+`ObservationGapAnalyzerTest` cover these cases. Real-cluster scenario evidence
+for these paths outside RG-08 is not claimed.

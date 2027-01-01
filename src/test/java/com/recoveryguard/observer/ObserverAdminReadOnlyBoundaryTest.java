@@ -47,7 +47,7 @@ class ObserverAdminReadOnlyBoundaryTest {
     private static String stripCommentsAndStrings(String source) {
         return source.replaceAll("(?s)/\\*.*?\\*/", " ")
                 .replaceAll("//[^\\r\\n]*", " ")
-                .replaceAll("\\\"(?:\\\\\\\\.|[^\\\"\\\\\\\\])*\\\"", "\\\"\\\"");
+                .replaceAll("\\\"(?:\\\\\\\\.|[^\\\"\\\\\\\\])*+\\\"", "\\\"\\\"");
     }
 
     private static Set<String> findAdminCalls(String source) {

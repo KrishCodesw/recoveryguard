@@ -235,4 +235,59 @@ class RecoveryCaptureMainTest {
         assertTrue(error.toString().contains("Evidence integrity check failed in observations"));
     }
 
+
+    @Test
+    void writesStructuredOperationalTelemetrySeparatelyFromReportSchema() throws Exception {
+        Path database = tempDir.resolve("telemetry.db");
+        Path report = tempDir.resolve("telemetry-report.json");
+        Path metrics = tempDir.resolve("telemetry/operational-metrics.json");
+        SQLiteEvidenceStore store = new SQLiteEvidenceStore(database, "test-version");
+        store.initialize();
+        Instant firstAt = Instant.now().minusSeconds(10);
+        Instant secondAt = firstAt.plusSeconds(2);
+        ClusterMetadataSnapshot first = new ClusterMetadataSnapshot(
+                "cluster-telemetry", firstAt, Set.of(1, 2), Map.of());
+        ClusterMetadataSnapshot second = new ClusterMetadataSnapshot(
+                "cluster-telemetry", secondAt, Set.of(1, 2), Map.of());
+        UUID investigationId = store.createInvestigation("cluster-telemetry", firstAt);
+        store.appendObservation(investigationId, 0, first);
+        store.appendObservation(investigationId, 1, second);
+        store.persistTimeline(investigationId,
+                new RecoveryTimelineReconstructor().reconstruct(List.of(first, second)));
+        UUID captureId = UUID.randomUUID();
+        store.appendPollAttempt(captureId, completeAttempt(0, firstAt));
+        store.appendPollAttempt(captureId, new ObservationPollAttempt(1, secondAt,
+                secondAt.plusMillis(20), ObservationPollAttempt.Status.FAILED, null,
+                List.of(new ObservationSourceResult("ledger-source",
+                        ObservationSourceResult.Status.FAILED, null, "simulated source failure")),
+                null, "simulated source failure"));
+        store.completeInvestigation(investigationId, secondAt.plusSeconds(1));
+
+        int exitCode = RecoveryCaptureMain.run(new String[]{
+                "--database", database.toString(),
+                "--evaluate-investigation", investigationId.toString(),
+                "--capture-id", captureId.toString(),
+                "--report", report.toString(),
+                "--metrics", metrics.toString(),
+                "--interval-ms", "1000",
+                "--max-sample-age-ms", "60000"
+        }, new PrintStream(new ByteArrayOutputStream()), new PrintStream(new ByteArrayOutputStream()));
+
+        assertTrue(java.nio.file.Files.isRegularFile(metrics));
+        String json = java.nio.file.Files.readString(metrics);
+        assertTrue(json.contains("\"schemaVersion\" : 1"));
+        assertTrue(json.contains("\"pollAttemptCount\" : 2"));
+        assertTrue(json.contains("\"FAILED\" : 1"));
+        assertTrue(json.contains("\"nonCompleteSources\""));
+        assertTrue(json.contains("ledger-source"));
+        assertTrue(json.contains("\"observerHealth\" : \"DEGRADED\""));
+        assertTrue(json.contains("\"kafkaHealth\" : \"NOT_ASSESSED\""));
+        assertTrue(json.contains("\"gaps\""));
+        assertTrue(json.contains("\"storage\""));
+        assertTrue(json.contains("\"verdict\""));
+        assertTrue(json.contains("\"recoveryVerdict\""));
+        ReportSchemaValidator.validate(java.nio.file.Files.readString(report));
+        assertEquals(20, exitCode);
+    }
+
 }

@@ -60,3 +60,7 @@ The RecoveryGuard Product Observer connects to this topology read-only via the K
 - trigger leader election or recovery.
 
 The Observer does not install broker plugins and does not require customer application changes for metadata collection.
+
+## 3. Extended profiles and blockers (P14.8)
+
+See [blockers.md](blockers.md) for the topology profile table (three-broker combined, six-broker reassignment, dedicated controllers, and separate storage), resource guidance, and the RG-03/RG-07/RG-09 external blocker records. The separate-storage profile and independent failure-domain infrastructure are not available locally; RG-03 and RG-07 remain BLOCKED and no rack label is treated as proof of physical independence.
