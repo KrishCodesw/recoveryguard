@@ -4,6 +4,7 @@ import com.recoveryguard.evidence.ClusterMetadataSnapshot;
 import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.RecoveryTimeline;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
+import com.recoveryguard.security.SensitiveValueRedactor;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -33,7 +34,9 @@ import java.util.UUID;
  * starts, before accepting new work.</p>
  */
 public final class SQLiteEvidenceStore {
-    public static final int CURRENT_SCHEMA_VERSION = 5;
+    /** Oldest released schema this build can migrate in place. Newer schemas are rejected. */
+    public static final int MIN_SUPPORTED_SCHEMA_VERSION = 3;
+    public static final int CURRENT_SCHEMA_VERSION = 6;
 
     private final Path databasePath;
     private final String jdbcUrl;
@@ -57,128 +60,164 @@ public final class SQLiteEvidenceStore {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            try (Connection connection = openConnection();
-                 Statement statement = connection.createStatement()) {
-                statement.execute("PRAGMA journal_mode = WAL");
-                statement.execute("PRAGMA synchronous = FULL");
-                statement.execute("""
-                        CREATE TABLE IF NOT EXISTS investigations (
-                            investigation_id TEXT PRIMARY KEY NOT NULL,
-                            capture_id TEXT,
-                            requested_observation_count INTEGER CHECK (requested_observation_count IS NULL OR requested_observation_count > 0),
-                            cluster_id TEXT NOT NULL CHECK (length(trim(cluster_id)) > 0),
-                            status TEXT NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'INTERRUPTED')),
-                            created_at TEXT NOT NULL,
-                            started_at TEXT NOT NULL,
-                            completed_at TEXT,
-                            schema_version INTEGER NOT NULL CHECK (schema_version > 0),
-                            product_version TEXT NOT NULL CHECK (length(trim(product_version)) > 0),
-                            CHECK (
-                                (status = 'COMPLETED' AND completed_at IS NOT NULL)
-                                OR (status IN ('IN_PROGRESS', 'INTERRUPTED') AND completed_at IS NULL)
-                            )
-                        )
-                        """);
-                statement.execute("""
-                        CREATE TABLE IF NOT EXISTS poll_attempts (
-                            capture_id TEXT NOT NULL,
-                            attempt_index INTEGER NOT NULL CHECK (attempt_index >= 0),
-                            started_at TEXT NOT NULL,
-                            completed_at TEXT NOT NULL,
-                            payload_json TEXT NOT NULL,
-                            payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
-                            PRIMARY KEY (capture_id, attempt_index)
-                        )
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS poll_attempts_no_update
-                        BEFORE UPDATE ON poll_attempts BEGIN
-                            SELECT RAISE(ABORT, 'poll attempt evidence is append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS poll_attempts_no_delete
-                        BEFORE DELETE ON poll_attempts BEGIN
-                            SELECT RAISE(ABORT, 'poll attempt evidence is append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE INDEX IF NOT EXISTS idx_investigations_cluster_created
-                        ON investigations(cluster_id, created_at)
-                        """);
-                statement.execute("""
-                        CREATE TABLE IF NOT EXISTS observations (
-                            investigation_id TEXT NOT NULL,
-                            observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
-                            observed_at TEXT NOT NULL,
-                            payload_json TEXT NOT NULL,
-                            payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
-                            PRIMARY KEY (investigation_id, observation_index),
-                            FOREIGN KEY (investigation_id)
-                                REFERENCES investigations(investigation_id) ON DELETE RESTRICT
-                        )
-                        """);
-                statement.execute("""
-                        CREATE TABLE IF NOT EXISTS timeline_entries (
-                            investigation_id TEXT NOT NULL,
-                            sequence INTEGER NOT NULL CHECK (sequence > 0),
-                            observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
-                            entry_type TEXT NOT NULL CHECK (
-                                entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'QUORUM_EVENT', 'UNCLASSIFIED_CHANGE')
-                            ),
-                            observed_at TEXT NOT NULL,
-                            occurred_at TEXT,
-                            ordering_confidence TEXT NOT NULL CHECK (
-                                ordering_confidence IN ('OBSERVED_ORDER', 'SAME_OBSERVATION', 'UNKNOWN_ORDER')
-                            ),
-                            payload_json TEXT NOT NULL,
-                            payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
-                            PRIMARY KEY (investigation_id, sequence),
-                            FOREIGN KEY (investigation_id, observation_index)
-                                REFERENCES observations(investigation_id, observation_index)
-                                ON DELETE RESTRICT
-                        )
-                        """);
-                migrateTimelineEntryTypes(connection);
-                migrateInvestigationCaptureColumns(connection);
-                migrateInvestigationSchemaVersions(connection);
-                statement.execute("""
-                        CREATE INDEX IF NOT EXISTS idx_timeline_entries_observation
-                        ON timeline_entries(investigation_id, observation_index, sequence)
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS observations_no_update
-                        BEFORE UPDATE ON observations BEGIN
-                            SELECT RAISE(ABORT, 'evidence observations are append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS observations_no_delete
-                        BEFORE DELETE ON observations BEGIN
-                            SELECT RAISE(ABORT, 'evidence observations are append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS timeline_entries_no_update
-                        BEFORE UPDATE ON timeline_entries BEGIN
-                            SELECT RAISE(ABORT, 'timeline evidence is append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS timeline_entries_no_delete
-                        BEFORE DELETE ON timeline_entries BEGIN
-                            SELECT RAISE(ABORT, 'timeline evidence is append-only');
-                        END
-                        """);
-                statement.execute("""
-                        CREATE TRIGGER IF NOT EXISTS investigation_status_transition
-                        BEFORE UPDATE OF status ON investigations
-                        WHEN NOT (OLD.status = 'IN_PROGRESS'
-                                  AND NEW.status IN ('COMPLETED', 'INTERRUPTED'))
-                        BEGIN
-                            SELECT RAISE(ABORT, 'invalid investigation status transition');
-                        END
-                        """);
+            try (Connection connection = openConnection()) {
+                try (Statement pragma = connection.createStatement()) {
+                    pragma.execute("PRAGMA journal_mode = WAL");
+                    pragma.execute("PRAGMA synchronous = FULL");
+                }
+                // Schema creation and every migration run in one transaction so a
+                // failed migration leaves the prior schema and rows intact.
+                connection.setAutoCommit(false);
+                try {
+                    try (Statement statement = connection.createStatement()) {
+                        statement.execute("""
+                                CREATE TABLE IF NOT EXISTS investigations (
+                                    investigation_id TEXT PRIMARY KEY NOT NULL,
+                                    capture_id TEXT,
+                                    requested_observation_count INTEGER CHECK (requested_observation_count IS NULL OR requested_observation_count > 0),
+                                    cluster_id TEXT NOT NULL CHECK (length(trim(cluster_id)) > 0),
+                                    status TEXT NOT NULL CHECK (status IN ('IN_PROGRESS', 'COMPLETED', 'INTERRUPTED')),
+                                    created_at TEXT NOT NULL,
+                                    started_at TEXT NOT NULL,
+                                    completed_at TEXT,
+                                    schema_version INTEGER NOT NULL CHECK (schema_version > 0),
+                                    product_version TEXT NOT NULL CHECK (length(trim(product_version)) > 0),
+                                    CHECK (
+                                        (status = 'COMPLETED' AND completed_at IS NOT NULL)
+                                        OR (status IN ('IN_PROGRESS', 'INTERRUPTED') AND completed_at IS NULL)
+                                    )
+                                )
+                                """);
+                        statement.execute("""
+                                CREATE TABLE IF NOT EXISTS poll_attempts (
+                                    capture_id TEXT NOT NULL,
+                                    attempt_index INTEGER NOT NULL CHECK (attempt_index >= 0),
+                                    started_at TEXT NOT NULL,
+                                    completed_at TEXT NOT NULL,
+                                    payload_json TEXT NOT NULL,
+                                    payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
+                                    PRIMARY KEY (capture_id, attempt_index)
+                                )
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS poll_attempts_no_update
+                                BEFORE UPDATE ON poll_attempts BEGIN
+                                    SELECT RAISE(ABORT, 'poll attempt evidence is append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS poll_attempts_no_delete
+                                BEFORE DELETE ON poll_attempts BEGIN
+                                    SELECT RAISE(ABORT, 'poll attempt evidence is append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE INDEX IF NOT EXISTS idx_investigations_cluster_created
+                                ON investigations(cluster_id, created_at)
+                                """);
+                        statement.execute("""
+                                CREATE TABLE IF NOT EXISTS observations (
+                                    investigation_id TEXT NOT NULL,
+                                    observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
+                                    observed_at TEXT NOT NULL,
+                                    payload_json TEXT NOT NULL,
+                                    payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
+                                    PRIMARY KEY (investigation_id, observation_index),
+                                    FOREIGN KEY (investigation_id)
+                                        REFERENCES investigations(investigation_id) ON DELETE RESTRICT
+                                )
+                                """);
+                        statement.execute("""
+                                CREATE TABLE IF NOT EXISTS timeline_entries (
+                                    investigation_id TEXT NOT NULL,
+                                    sequence INTEGER NOT NULL CHECK (sequence > 0),
+                                    observation_index INTEGER NOT NULL CHECK (observation_index >= 0),
+                                    entry_type TEXT NOT NULL CHECK (
+                                        entry_type IN ('SNAPSHOT', 'BROKER_EVENT', 'PARTITION_EVENT', 'QUORUM_EVENT', 'UNCLASSIFIED_CHANGE')
+                                    ),
+                                    observed_at TEXT NOT NULL,
+                                    occurred_at TEXT,
+                                    ordering_confidence TEXT NOT NULL CHECK (
+                                        ordering_confidence IN ('OBSERVED_ORDER', 'SAME_OBSERVATION', 'UNKNOWN_ORDER')
+                                    ),
+                                    payload_json TEXT NOT NULL,
+                                    payload_sha256 TEXT NOT NULL CHECK (length(payload_sha256) = 64),
+                                    PRIMARY KEY (investigation_id, sequence),
+                                    FOREIGN KEY (investigation_id, observation_index)
+                                        REFERENCES observations(investigation_id, observation_index)
+                                        ON DELETE RESTRICT
+                                )
+                                """);
+                        migrateTimelineEntryTypes(connection);
+                        migrateInvestigationCaptureColumns(connection);
+                        migrateInvestigationSchemaVersions(connection);
+                        statement.execute("""
+                                CREATE INDEX IF NOT EXISTS idx_timeline_entries_observation
+                                ON timeline_entries(investigation_id, observation_index, sequence)
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS observations_no_update
+                                BEFORE UPDATE ON observations BEGIN
+                                    SELECT RAISE(ABORT, 'evidence observations are append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS observations_no_delete
+                                BEFORE DELETE ON observations BEGIN
+                                    SELECT RAISE(ABORT, 'evidence observations are append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS timeline_entries_no_update
+                                BEFORE UPDATE ON timeline_entries BEGIN
+                                    SELECT RAISE(ABORT, 'timeline evidence is append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS timeline_entries_no_delete
+                                BEFORE DELETE ON timeline_entries BEGIN
+                                    SELECT RAISE(ABORT, 'timeline evidence is append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS investigation_status_transition
+                                BEFORE UPDATE OF status ON investigations
+                                WHEN NOT (OLD.status = 'IN_PROGRESS'
+                                          AND NEW.status IN ('COMPLETED', 'INTERRUPTED'))
+                                BEGIN
+                                    SELECT RAISE(ABORT, 'invalid investigation status transition');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TABLE IF NOT EXISTS audit_events (
+                                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                    occurred_at TEXT NOT NULL,
+                                    actor TEXT NOT NULL CHECK (length(trim(actor)) > 0),
+                                    action TEXT NOT NULL,
+                                    resource_type TEXT NOT NULL CHECK (length(trim(resource_type)) > 0),
+                                    resource_id TEXT,
+                                    outcome TEXT NOT NULL CHECK (outcome IN ('SUCCESS', 'DENIED', 'FAILURE')),
+                                    detail TEXT
+                                )
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+                                BEFORE UPDATE ON audit_events BEGIN
+                                    SELECT RAISE(ABORT, 'audit events are append-only');
+                                END
+                                """);
+                        statement.execute("""
+                                CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+                                BEFORE DELETE ON audit_events BEGIN
+                                    SELECT RAISE(ABORT, 'audit events are append-only');
+                                END
+                                """);
+                    }
+                    connection.commit();
+                } catch (SQLException | RuntimeException exception) {
+                    connection.rollback();
+                    throw exception;
+                }
             }
         } catch (IOException | SQLException exception) {
             throw new PersistenceException("Could not initialize SQLite evidence database", exception);
@@ -199,8 +238,6 @@ public final class SQLiteEvidenceStore {
         }
         if (definition != null && definition.contains("UNCLASSIFIED_CHANGE")
                 && definition.contains("QUORUM_EVENT")) return;
-        boolean originalAutoCommit = connection.getAutoCommit();
-        connection.setAutoCommit(false);
         try (Statement statement = connection.createStatement()) {
             statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_update");
             statement.execute("DROP TRIGGER IF EXISTS timeline_entries_no_delete");
@@ -236,21 +273,34 @@ public final class SQLiteEvidenceStore {
                     FROM timeline_entries_legacy
                     """);
             statement.execute("DROP TABLE timeline_entries_legacy");
-            connection.commit();
-        } catch (SQLException exception) {
-            connection.rollback();
-            throw exception;
-        } finally {
-            connection.setAutoCommit(originalAutoCommit);
         }
     }
 
     /**
-     * Advances schema-v3 investigation records after the additive v4 reader and
+     * Advances supported older investigation records after the additive reader and
      * timeline migrations are in place. Older snapshot payloads remain unchanged;
-     * the codec reads their missing quorum fields as UNAVAILABLE.
+     * the codec reads missing fields as UNAVAILABLE. Newer schemas are rejected
+     * instead of being downgraded.
      */
     private static void migrateInvestigationSchemaVersions(Connection connection) throws SQLException {
+        int minimum = 0;
+        int maximum = 0;
+        try (Statement query = connection.createStatement();
+             ResultSet result = query.executeQuery(
+                     "SELECT MIN(schema_version), MAX(schema_version) FROM investigations")) {
+            if (result.next()) {
+                minimum = result.getInt(1);
+                boolean noRows = result.wasNull();
+                maximum = result.getInt(2);
+                if (!noRows && (minimum < MIN_SUPPORTED_SCHEMA_VERSION
+                        || maximum > CURRENT_SCHEMA_VERSION)) {
+                    throw new PersistenceException(
+                            "Unsupported evidence schema version range: " + minimum + ".." + maximum
+                                    + " (supported " + MIN_SUPPORTED_SCHEMA_VERSION
+                                    + ".." + CURRENT_SCHEMA_VERSION + ")");
+                }
+            }
+        }
         try (PreparedStatement statement = connection.prepareStatement(
                 "UPDATE investigations SET schema_version = ? WHERE schema_version < ?")) {
             statement.setInt(1, CURRENT_SCHEMA_VERSION);
@@ -364,6 +414,7 @@ public final class SQLiteEvidenceStore {
         try (Connection connection = openConnection()) {
             connection.setAutoCommit(false);
             try {
+                acquireWriteLock(connection, investigationId, snapshot.clusterId());
                 int count;
                 try (PreparedStatement query = connection.prepareStatement(
                         "SELECT COUNT(*) FROM observations WHERE investigation_id = ?")) {
@@ -695,12 +746,19 @@ public final class SQLiteEvidenceStore {
         }
     }
 
-    private Connection openConnection() throws SQLException {
+    Connection openConnection() throws SQLException {
         Connection connection = DriverManager.getConnection(jdbcUrl);
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA foreign_keys = ON");
             statement.execute("PRAGMA busy_timeout = 5000");
             statement.execute("PRAGMA synchronous = FULL");
+        } catch (SQLException exception) {
+            try {
+                connection.close();
+            } catch (SQLException suppressed) {
+                exception.addSuppressed(suppressed);
+            }
+            throw exception;
         }
         return connection;
     }
@@ -723,13 +781,28 @@ public final class SQLiteEvidenceStore {
 
     private static void requireInProgress(Connection connection, UUID investigationId)
             throws SQLException {
+        // A no-op UPDATE takes SQLite's write lock before dependent reads, avoiding
+        // deferred-transaction upgrade failures under concurrent writers.
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT 1 FROM investigations WHERE investigation_id = ? AND status = 'IN_PROGRESS'")) {
+                "UPDATE investigations SET product_version = product_version "
+                        + "WHERE investigation_id = ? AND status = 'IN_PROGRESS'")) {
             statement.setString(1, investigationId.toString());
-            try (ResultSet result = statement.executeQuery()) {
-                if (!result.next()) {
-                    throw new PersistenceException("Investigation is not active");
-                }
+            if (statement.executeUpdate() != 1) {
+                throw new PersistenceException("Investigation is not active");
+            }
+        }
+    }
+
+    private static void acquireWriteLock(Connection connection, UUID investigationId,
+                                         String clusterId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE investigations SET product_version = product_version "
+                        + "WHERE investigation_id = ? AND cluster_id = ? AND status = 'IN_PROGRESS'")) {
+            statement.setString(1, investigationId.toString());
+            statement.setString(2, clusterId);
+            if (statement.executeUpdate() != 1) {
+                throw new PersistenceException(
+                        "Investigation does not exist, is not active, or has a different cluster ID");
             }
         }
     }
@@ -794,33 +867,110 @@ public final class SQLiteEvidenceStore {
         }
     }
 
-    private static String observationHash(UUID investigationId, int index,
-                                           Instant observedAt, String payload) {
+    static String observationHash(UUID investigationId, int index,
+                                   Instant observedAt, String payload) {
         return sha256(investigationId + "|" + index + "|" + observedAt + "|" + payload);
     }
 
-    private static String timelineHash(UUID investigationId,
-                                       RecoveryTimelineEntry entry, String payload) {
+    static String timelineHash(UUID investigationId,
+                               RecoveryTimelineEntry entry, String payload) {
         return timelineHash(investigationId, entry.sequence(), entry.observationIndex(),
                 entry.type().name(), entry.observedAt(), entry.occurredAt(),
                 entry.orderingConfidence().name(), payload);
     }
 
-    private static String timelineHash(UUID investigationId, long sequence, int observationIndex,
-                                       String type, Instant observedAt, Instant occurredAt,
-                                       String confidence, String payload) {
+    static String timelineHash(UUID investigationId, long sequence, int observationIndex,
+                               String type, Instant observedAt, Instant occurredAt,
+                               String confidence, String payload) {
         return sha256(investigationId + "|" + sequence + "|" + observationIndex + "|" + type
                 + "|" + observedAt + "|" + (occurredAt == null ? "" : occurredAt)
                 + "|" + confidence + "|" + payload);
     }
 
-    private static String sha256(String value) {
+    static String pollAttemptHash(UUID captureId, int attemptIndex, Instant startedAt,
+                                  Instant completedAt, String payload) {
+        return sha256(captureId + "|" + attemptIndex + "|" + startedAt + "|"
+                + completedAt + "|" + payload);
+    }
+
+    static String sha256(String value) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
+    /**
+     * Appends an audit event. Diagnostic detail is redacted before storage so
+     * credentials and sensitive configuration values are never retained.
+     */
+    public long appendAuditEvent(String actor, AuditEvent.AuditAction action,
+                                 String resourceType, String resourceId,
+                                 AuditEvent.AuditOutcome outcome, String detail) {
+        if (actor == null || actor.isBlank()) {
+            throw new IllegalArgumentException("actor cannot be blank");
+        }
+        Objects.requireNonNull(action, "action is required");
+        if (resourceType == null || resourceType.isBlank()) {
+            throw new IllegalArgumentException("resourceType cannot be blank");
+        }
+        Objects.requireNonNull(outcome, "outcome is required");
+        String safeDetail = detail == null ? null : SensitiveValueRedactor.redactText(detail);
+        String sql = """
+                INSERT INTO audit_events
+                (occurred_at, actor, action, resource_type, resource_id, outcome, detail)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """;
+        try (Connection connection = openConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     sql, Statement.RETURN_GENERATED_KEYS)) {
+            statement.setString(1, Instant.now().toString());
+            statement.setString(2, actor.trim());
+            statement.setString(3, action.name());
+            statement.setString(4, resourceType);
+            statement.setString(5, resourceId);
+            statement.setString(6, outcome.name());
+            statement.setString(7, safeDetail);
+            statement.executeUpdate();
+            try (ResultSet keys = statement.getGeneratedKeys()) {
+                if (!keys.next()) {
+                    throw new PersistenceException("Could not read audit event ID");
+                }
+                return keys.getLong(1);
+            }
+        } catch (SQLException exception) {
+            throw new PersistenceException("Could not append audit event", exception);
+        }
+    }
+
+    /** Loads audit events in append order. */
+    public List<AuditEvent> listAuditEvents() {
+        List<AuditEvent> events = new ArrayList<>();
+        String sql = """
+                SELECT event_id, occurred_at, actor, action, resource_type,
+                       resource_id, outcome, detail
+                FROM audit_events ORDER BY event_id
+                """;
+        try (Connection connection = openConnection();
+             PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet result = statement.executeQuery()) {
+            while (result.next()) {
+                events.add(new AuditEvent(
+                        result.getLong("event_id"),
+                        Instant.parse(result.getString("occurred_at")),
+                        result.getString("actor"),
+                        AuditEvent.AuditAction.valueOf(result.getString("action")),
+                        result.getString("resource_type"),
+                        result.getString("resource_id"),
+                        AuditEvent.AuditOutcome.valueOf(result.getString("outcome")),
+                        result.getString("detail")));
+            }
+            return List.copyOf(events);
+        } catch (SQLException exception) {
+            throw new PersistenceException("Could not load audit events", exception);
         }
     }
 

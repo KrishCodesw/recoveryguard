@@ -11,6 +11,8 @@ import com.recoveryguard.evidence.QuorumReplicaEvidence;
 import com.recoveryguard.evidence.KafkaFeatureVersionSnapshot;
 import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
+import com.recoveryguard.evidence.ReassignmentEvidence;
+import com.recoveryguard.evidence.ReplicaLogDirectoryEvidence;
 import com.recoveryguard.evidence.RecoveryEvent;
 import com.recoveryguard.evidence.RecoveryTimelineEntry;
 import com.recoveryguard.evidence.RecoverySignal;
@@ -80,10 +82,58 @@ final class EvidenceJsonCodec {
                 quorumEvidence.observers() == null ? null
                         : quorumEvidence.observers().stream().map(EvidenceJsonCodec::quorumReplicaPayload).toList(),
                 quorumEvidence.detail());
+        ReassignmentEvidence reassignmentEvidence = snapshot.reassignmentEvidence();
+        ReassignmentMetadataPayload reassignmentMetadata = new ReassignmentMetadataPayload(
+                reassignmentEvidence.observedAt(), reassignmentEvidence.status().name(),
+                reassignmentEvidence.reassignments() == null ? null
+                        : reassignmentEvidence.reassignments().entrySet().stream()
+                                .sorted(Map.Entry.comparingByKey(Comparator.comparing(PartitionRef::topic)
+                                        .thenComparingInt(PartitionRef::partition)))
+                                .map(entry -> new ReassignmentPayload(
+                                        entry.getKey().topic(), entry.getKey().partition(),
+                                        entry.getValue().replicas().stream().sorted().toList(),
+                                        entry.getValue().addingReplicas().stream().sorted().toList(),
+                                        entry.getValue().removingReplicas().stream().sorted().toList()))
+                                .toList(),
+                reassignmentEvidence.detail());
+        ReplicaLogDirectoryEvidence logEvidence = snapshot.logDirectoryEvidence();
+        LogDirectoryMetadataPayload logDirectoryMetadata = new LogDirectoryMetadataPayload(
+                logEvidence.observedAt(), logEvidence.status().name(),
+                logEvidence.brokers() == null ? null
+                        : logEvidence.brokers().values().stream()
+                                .sorted(java.util.Comparator.comparingInt(
+                                        ReplicaLogDirectoryEvidence.BrokerLogDirectory::brokerId))
+                                .map(broker -> new BrokerLogDirectoryPayload(
+                                        broker.brokerId(), broker.status().name(),
+                                        broker.logDirectories() == null ? null
+                                                : broker.logDirectories().entrySet().stream()
+                                                        .map(directory -> new LogDirectoryPayload(
+                                                                directory.getKey(),
+                                                                directory.getValue().offline(),
+                                                                directory.getValue().error(),
+                                                                directory.getValue().replicas().entrySet()
+                                                                        .stream()
+                                                                        .sorted(Map.Entry.comparingByKey(
+                                                                                Comparator.comparing(PartitionRef::topic)
+                                                                                        .thenComparingInt(PartitionRef::partition)))
+                                                                        .map(replica -> new ReplicaLogPayload(
+                                                                                replica.getKey().topic(),
+                                                                                replica.getKey().partition(),
+                                                                                replica.getValue().sizeBytes(),
+                                                                                replica.getValue().offsetLag(),
+                                                                                replica.getValue().future()))
+                                                                        .toList(),
+                                                                directory.getValue().totalBytes(),
+                                                                directory.getValue().usableBytes()))
+                                                        .toList(),
+                                        broker.detail()))
+                                .toList(),
+                logEvidence.detail());
         return write(new SnapshotPayload(
                 snapshot.clusterId(), snapshot.observedAt(),
                 snapshot.brokerIds().stream().sorted().toList(), partitions,
-                brokerRacks, featureMetadata, quorumMetadata));
+                brokerRacks, featureMetadata, quorumMetadata,
+                reassignmentMetadata, logDirectoryMetadata));
     }
 
     String encodeTimelineEntry(RecoveryTimelineEntry entry) {
@@ -145,8 +195,72 @@ final class EvidenceJsonCodec {
                     quorumPayload.leaderEpoch(), quorumPayload.highWatermark(),
                     voters, observers, quorumPayload.detail());
         }
+        ReassignmentEvidence reassignmentEvidence;
+        if (payload.reassignmentMetadata() == null) {
+            reassignmentEvidence = ReassignmentEvidence.unavailable(payload.observedAt(),
+                    "Partition reassignment evidence was not recorded in this snapshot");
+        } else {
+            ReassignmentMetadataPayload reassignmentPayload = payload.reassignmentMetadata();
+            ReassignmentEvidence.CollectionStatus status =
+                    ReassignmentEvidence.CollectionStatus.valueOf(reassignmentPayload.status());
+            Map<PartitionRef, ReassignmentEvidence.ReplicaReassignment> reassignments =
+                    reassignmentPayload.reassignments() == null ? null
+                            : reassignmentPayload.reassignments().stream().collect(Collectors.toMap(
+                                    item -> new PartitionRef(item.topic(), item.partition()),
+                                    item -> new ReassignmentEvidence.ReplicaReassignment(
+                                            safeSet(item.replicas()),
+                                            safeSet(item.addingReplicas()),
+                                            safeSet(item.removingReplicas())),
+                                    (left, right) -> left, java.util.LinkedHashMap::new));
+            reassignmentEvidence = new ReassignmentEvidence(
+                    reassignmentPayload.observedAt(), status, reassignments,
+                    reassignmentPayload.detail());
+        }
+        ReplicaLogDirectoryEvidence logDirectoryEvidence;
+        if (payload.logDirectoryMetadata() == null) {
+            logDirectoryEvidence = ReplicaLogDirectoryEvidence.unavailable(payload.observedAt(),
+                    "Log-directory evidence was not recorded in this snapshot");
+        } else {
+            LogDirectoryMetadataPayload logPayload = payload.logDirectoryMetadata();
+            ReplicaLogDirectoryEvidence.CollectionStatus status =
+                    ReplicaLogDirectoryEvidence.CollectionStatus.valueOf(logPayload.status());
+            Map<Integer, ReplicaLogDirectoryEvidence.BrokerLogDirectory> brokers =
+                    logPayload.brokers() == null ? null
+                            : logPayload.brokers().stream().collect(Collectors.toMap(
+                                    BrokerLogDirectoryPayload::brokerId,
+                                    broker -> new ReplicaLogDirectoryEvidence.BrokerLogDirectory(
+                                            broker.brokerId(),
+                                            ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status
+                                                    .valueOf(broker.status()),
+                                            broker.logDirectories() == null ? null
+                                                    : broker.logDirectories().stream().collect(Collectors.toMap(
+                                                            LogDirectoryPayload::path,
+                                                            directory -> new ReplicaLogDirectoryEvidence.LogDirectory(
+                                                                    directory.path(), directory.offline(),
+                                                                    directory.error(),
+                                                                    directory.replicas() == null ? Map.of()
+                                                                            : directory.replicas().stream().collect(
+                                                                            Collectors.toMap(
+                                                                                    replica -> new PartitionRef(
+                                                                                            replica.topic(),
+                                                                                            replica.partition()),
+                                                                                    replica -> new ReplicaLogDirectoryEvidence.ReplicaLogState(
+                                                                                            replica.sizeBytes(),
+                                                                                            replica.offsetLag(),
+                                                                                            replica.future()),
+                                                                                    (left, right) -> left)),
+                                                                    directory.totalBytes(),
+                                                                    directory.usableBytes()),
+                                                            (left, right) -> left,
+                                                            java.util.LinkedHashMap::new)),
+                                            broker.detail()),
+                                    (left, right) -> left, java.util.LinkedHashMap::new));
+            logDirectoryEvidence = new ReplicaLogDirectoryEvidence(
+                    logPayload.observedAt(), status, brokers, logPayload.detail());
+        }
         return new ClusterMetadataSnapshot(payload.clusterId(), payload.observedAt(),
-                Set.copyOf(payload.brokerIds()), partitions, brokerRacks, featureEvidence, quorumEvidence);
+                Set.copyOf(payload.brokerIds()), partitions, brokerRacks, featureEvidence, quorumEvidence,
+                reassignmentEvidence, logDirectoryEvidence);
     }
 
     RecoveryTimelineEntry decodeTimelineEntry(String json) {
@@ -214,7 +328,9 @@ final class EvidenceJsonCodec {
             List<PartitionPayload> partitions,
             List<BrokerRackPayload> brokerRacks,
             FeatureMetadataPayload featureMetadata,
-            QuorumMetadataPayload quorumMetadata
+            QuorumMetadataPayload quorumMetadata,
+            ReassignmentMetadataPayload reassignmentMetadata,
+            LogDirectoryMetadataPayload logDirectoryMetadata
     ) {}
 
     record PartitionPayload(
@@ -263,6 +379,52 @@ final class EvidenceJsonCodec {
             Long lagBehindLeader,
             Long lastFetchTimestamp,
             Long lastCaughtUpTimestamp
+    ) {}
+
+    record ReassignmentMetadataPayload(
+            Instant observedAt,
+            String status,
+            List<ReassignmentPayload> reassignments,
+            String detail
+    ) {}
+
+    record ReassignmentPayload(
+            String topic,
+            int partition,
+            List<Integer> replicas,
+            List<Integer> addingReplicas,
+            List<Integer> removingReplicas
+    ) {}
+
+    record LogDirectoryMetadataPayload(
+            Instant observedAt,
+            String status,
+            List<BrokerLogDirectoryPayload> brokers,
+            String detail
+    ) {}
+
+    record BrokerLogDirectoryPayload(
+            int brokerId,
+            String status,
+            List<LogDirectoryPayload> logDirectories,
+            String detail
+    ) {}
+
+    record LogDirectoryPayload(
+            String path,
+            boolean offline,
+            String error,
+            List<ReplicaLogPayload> replicas,
+            Long totalBytes,
+            Long usableBytes
+    ) {}
+
+    record ReplicaLogPayload(
+            String topic,
+            int partition,
+            long sizeBytes,
+            Long offsetLag,
+            boolean future
     ) {}
 
     record EventPayload(

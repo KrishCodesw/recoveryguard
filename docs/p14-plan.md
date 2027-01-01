@@ -41,8 +41,8 @@ A requirement stays OPEN until its acceptance evidence exists. Documentation alo
 | P14.4 Persistence lifecycle | Migration/rollback, locking, retention, export, backup/restore, interrupted writes/corruption, schema compatibility | L207–L212, L226 | Lifecycle contract, migration tests, recovery tests, export verification |
 | P14.5 Performance and scale | Observer resource use, request load, large metadata, long and concurrent captures, Lab workload benchmarks, published limits | L193–L202 | Repeatable benchmark harness, raw results, limits report |
 | P14.6 Deployment and operations | Deployment model, image decision, install/upgrade/rollback/uninstall, health, logs, metrics, alerting, backup, incident response | L258–L262 | Operating model, deployment artifacts if approved, runbooks and tests |
-| P14.7 Compatibility and release supply chain | Kafka/auth/topology support, public API decision, versioning, changelog, licence, SBOM, release artifacts, support policy | L263–L265, L303, L305–L306 | Compatibility matrix, API boundary, release process, SBOM and support policy |
-| P14.8 External topology and advanced evidence | Verified failure domains, broader observation gaps, transactions, separate topology profiles | L137–L139, L156, L315, L318–L319 | Real infrastructure plan, supported evidence or explicit blocker records |
+| P14.7 Compatibility and release supply chain | Kafka/auth/topology support, public API decision, versioning, changelog, licence, SBOM, release artifacts, support policy | L263–L265, L304, L306–L307 | Compatibility matrix, API boundary, release process, SBOM and support policy |
+| P14.8 External topology and advanced evidence | Verified failure domains, broader observation gaps, transactions, separate topology profiles | L137–L139, L156, L316, L319–L320 | Real infrastructure plan, supported evidence or explicit blocker records |
 
 ## 4. Work package details and acceptance
 
@@ -237,7 +237,7 @@ A requirement stays OPEN until its acceptance evidence exists. Documentation alo
 - SBOM, checksums, licence, changelog, and version are attached to each release.
 - Support policy names supported versions, response expectations, and end-of-support rules.
 
-**Exit:** L263–L265, L303, L305, and applicable L306 requirements have evidence.
+**Exit:** L263–L265, L304, L306, and applicable L307 requirements have evidence.
 
 ### P14.8 — External topology and advanced evidence
 
@@ -264,7 +264,7 @@ A requirement stays OPEN until its acceptance evidence exists. Documentation alo
 - Each profile has topology checks, health checks, safe cleanup, and retained artifacts.
 - External blockers have owner, required infrastructure, acceptance test, and evidence plan.
 
-**Exit:** L137–L139 and L156 have supported evidence or explicit, reviewed blocker dispositions. L315, L318, and L319 remain BLOCKED until real infrastructure exists.
+**Exit:** L137–L139 and L156 have supported evidence or explicit, reviewed blocker dispositions. L316, L319, and L320 remain BLOCKED until real infrastructure exists.
 
 ## 5. Delivery sequence
 
@@ -325,7 +325,7 @@ Review residual risks, blocked scenarios, support policy, and operating ownershi
 - The Observer does not read Kafka records.
 - A successful Lab run does not prove production behaviour.
 - A documented procedure does not count as a passed test where the DoD requires a test.
-- A container image is not required unless the approved deployment model needs it.
+- The current approved deployment model is the local Java CLI. A container image is explicitly excluded from the current release claim because the runtime, user, filesystem, network, and secret boundaries are not approved; if a container deployment model is proposed, a container image is required once those boundaries are approved (DoD L259). The exclusion is recorded in the B2 deployment decision record.
 - A public service API does not exist unless separately designed, versioned, secured, and tested.
 
 ## 9. P14 completion checklist
@@ -336,8 +336,8 @@ Review residual risks, blocked scenarios, support policy, and operating ownershi
 - [ ] P14.4 — L207–L212 and L226 closed with lifecycle and compatibility tests.
 - [ ] P14.5 — L193–L202 closed with repeatable benchmark evidence.
 - [ ] P14.6 — L258–L262 closed with tested operating procedures.
-- [ ] P14.7 — L263–L265, L303, L305, and applicable L306 closed.
-- [ ] P14.8 — L137–L139 and L156 supported or formally blocked; L315, L318, and L319 remain explicit until external tests run.
+- [ ] P14.7 — L263–L265, L304, L306, and applicable L307 closed.
+- [ ] P14.8 — L137–L139 and L156 supported or formally blocked; L316, L319, and L320 remain explicit until external tests run.
 - [ ] All required PRs reviewed and merged by the repository owner.
 - [ ] No required CI job is cancelled, skipped, stale, or missing.
 - [ ] Residual risks and release recommendation are recorded.

@@ -56,14 +56,14 @@ public final class TopicPartitionInfoMain {
             return 0;
         }
 
-        Properties properties = new Properties();
-        if (options.clientConfig() != null) {
-            try (InputStream input = Files.newInputStream(options.clientConfig())) {
-                properties.load(input);
-            } catch (IOException | IllegalArgumentException exception) {
-                error.println("Could not read Kafka client config: " + options.clientConfig());
-                return 2;
-            }
+        Properties properties;
+        try {
+            properties = com.recoveryguard.security.KafkaClientProperties.resolveForCapture(
+                    options.clientConfig(), System::getenv, options.bootstrapServers());
+        } catch (IllegalArgumentException exception) {
+            error.println("Invalid Kafka client config: "
+                    + SensitiveValueRedactor.redactText(exception.getMessage()));
+            return 2;
         }
         properties.put(AdminClientConfig.BOOTSTRAP_SERVERS_CONFIG, options.bootstrapServers());
         properties.put(AdminClientConfig.CLIENT_ID_CONFIG, "recoveryguard-topic-partition-info");

@@ -11,6 +11,8 @@ import com.recoveryguard.evidence.PartitionMetadataSnapshot;
 import com.recoveryguard.evidence.PartitionRef;
 import com.recoveryguard.evidence.ObservationPollAttempt;
 import com.recoveryguard.evidence.ObservationSourceResult;
+import com.recoveryguard.evidence.ReassignmentEvidence;
+import com.recoveryguard.evidence.ReplicaLogDirectoryEvidence;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.common.errors.RetriableException;
 import org.apache.kafka.common.errors.UnsupportedVersionException;
@@ -26,9 +28,13 @@ import org.apache.kafka.clients.admin.SupportedVersionRange;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
 import org.apache.kafka.clients.admin.ListTopicsOptions;
+import org.apache.kafka.clients.admin.LogDirDescription;
+import org.apache.kafka.clients.admin.PartitionReassignment;
+import org.apache.kafka.clients.admin.ReplicaInfo;
 import org.apache.kafka.clients.admin.TopicDescription;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.Node;
+import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.TopicPartitionInfo;
 
 import java.time.Duration;
@@ -74,6 +80,23 @@ public final class KafkaMetadataSnapshotCollector {
         org.apache.kafka.common.KafkaFuture<Map<String, TopicDescription>> topicDescriptions(Collection<String> names);
         org.apache.kafka.common.KafkaFuture<FeatureMetadata> featureMetadata();
         org.apache.kafka.common.KafkaFuture<MetadataQuorumEvidence> metadataQuorum(Instant observedAt);
+        default org.apache.kafka.common.KafkaFuture<Map<TopicPartition, PartitionReassignment>>
+                partitionReassignments() {
+            throw new UnsupportedVersionException(
+                    "Partition reassignment evidence is not provided by this Admin implementation");
+        }
+        default Map<Integer, org.apache.kafka.common.KafkaFuture<Map<String, LogDirDescription>>>
+                logDirectoryDescriptions(Collection<Integer> brokerIds) {
+            Map<Integer, KafkaFuture<Map<String, LogDirDescription>>> unsupported = new LinkedHashMap<>();
+            for (Integer brokerId : brokerIds) {
+                org.apache.kafka.common.internals.KafkaFutureImpl<Map<String, LogDirDescription>> future =
+                        new org.apache.kafka.common.internals.KafkaFutureImpl<>();
+                future.completeExceptionally(new UnsupportedVersionException(
+                        "Log-directory evidence is not provided by this Admin implementation"));
+                unsupported.put(brokerId, future);
+            }
+            return unsupported;
+        }
         void close(Duration timeout);
     }
 
@@ -107,6 +130,14 @@ public final class KafkaMetadataSnapshotCollector {
             return delegate.describeMetadataQuorum().quorumInfo()
                     .thenApply(info -> mapMetadataQuorum(info, observedAt));
         }
+        @Override public org.apache.kafka.common.KafkaFuture<Map<TopicPartition, PartitionReassignment>>
+                partitionReassignments() {
+            return delegate.listPartitionReassignments().reassignments();
+        }
+        @Override public Map<Integer, org.apache.kafka.common.KafkaFuture<Map<String, LogDirDescription>>>
+                logDirectoryDescriptions(Collection<Integer> brokerIds) {
+            return delegate.describeLogDirs(brokerIds).descriptions();
+        }
         @Override public void close(Duration timeout) { delegate.close(timeout); }
     }
 
@@ -138,6 +169,16 @@ public final class KafkaMetadataSnapshotCollector {
                 sources.add(new ObservationSourceResult("quorum-metadata",
                         ObservationSourceResult.Status.UNAVAILABLE, null,
                         "Metadata quorum evidence was not requested."));
+            }
+            if (sources.stream().noneMatch(source -> source.source().equals("reassignment-metadata"))) {
+                sources.add(new ObservationSourceResult("reassignment-metadata",
+                        ObservationSourceResult.Status.UNAVAILABLE, null,
+                        "Partition reassignment evidence was not requested."));
+            }
+            if (sources.stream().noneMatch(source -> source.source().equals("log-directory-metadata"))) {
+                sources.add(new ObservationSourceResult("log-directory-metadata",
+                        ObservationSourceResult.Status.UNAVAILABLE, null,
+                        "Log-directory evidence was not requested."));
             }
             boolean complete = sources.stream().allMatch(
                     source -> source.status() == ObservationSourceResult.Status.COMPLETE);
@@ -212,7 +253,8 @@ public final class KafkaMetadataSnapshotCollector {
                                                     String failureDetail) {
         List<String> expected = List.of(
                 "cluster-identity", "broker-metadata", "topic-list",
-                "partition-metadata", "feature-metadata", "quorum-metadata");
+                "partition-metadata", "feature-metadata", "quorum-metadata",
+                "reassignment-metadata", "log-directory-metadata");
         Set<String> recorded = sources.stream().map(ObservationSourceResult::source)
                 .collect(java.util.stream.Collectors.toSet());
         for (String source : expected) {
@@ -322,8 +364,13 @@ public final class KafkaMetadataSnapshotCollector {
                     admin, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             MetadataQuorumEvidence quorumEvidence = collectMetadataQuorum(
                     admin, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
+            ReassignmentEvidence reassignmentEvidence = collectReassignmentMetadata(
+                    admin, observedAt, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
+            ReplicaLogDirectoryEvidence logDirectoryEvidence = collectLogDirectoryMetadata(
+                    admin, observedAt, nodes, timeoutMs, sourceResults, attemptIndex, deadlineNanos);
             try {
-                return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence, quorumEvidence);
+                return toSnapshot(clusterId, observedAt, nodes, descriptions, featureEvidence,
+                        quorumEvidence, reassignmentEvidence, logDirectoryEvidence);
             } catch (IllegalArgumentException exception) {
                 markSourceFailed(sourceResults, "partition-metadata",
                         "Kafka returned malformed partition metadata: " + SensitiveValueRedactor.redactText(exception.getMessage()));
@@ -554,6 +601,368 @@ public final class KafkaMetadataSnapshotCollector {
         }
     }
 
+    private static ReassignmentEvidence collectReassignmentMetadata(
+            AdminApi admin, Instant observedAt, int timeoutMs,
+            List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
+            throws InterruptedException {
+        Instant startedAt = Instant.now();
+        try {
+            Map<TopicPartition, PartitionReassignment> raw = await(
+                    "reassignment-metadata", "listPartitionReassignments.reassignments",
+                    admin::partitionReassignments, timeoutMs, deadlineNanos, null, attemptIndex);
+            ReassignmentEvidence evidence = mapReassignments(raw, observedAt);
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("reassignment-metadata",
+                        ObservationSourceResult.Status.COMPLETE,
+                        "poll-attempt:" + attemptIndex + "/reassignment-metadata",
+                        null, startedAt, Instant.now()));
+            }
+            return evidence;
+        } catch (InterruptedException exception) {
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("reassignment-metadata",
+                        ObservationSourceResult.Status.FAILED, null,
+                        "ListPartitionReassignments was interrupted.", startedAt, Instant.now()));
+            }
+            throw exception;
+        } catch (ExecutionException | TimeoutException | RuntimeException exception) {
+            Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
+                    ? exception.getCause() : exception;
+            String detail = cause.getClass().getSimpleName() + ": "
+                    + (SensitiveValueRedactor.redactText(cause.getMessage()) == null
+                    ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage()));
+            ReassignmentEvidence evidence;
+            ObservationSourceResult.Status sourceStatus;
+            if (cause instanceof UnsupportedVersionException) {
+                evidence = ReassignmentEvidence.unsupported(observedAt, detail);
+                sourceStatus = ObservationSourceResult.Status.UNSUPPORTED;
+            } else if (isUnavailableCause(cause)) {
+                evidence = ReassignmentEvidence.unavailable(observedAt, detail);
+                sourceStatus = ObservationSourceResult.Status.UNAVAILABLE;
+            } else {
+                evidence = ReassignmentEvidence.error(observedAt, detail);
+                sourceStatus = ObservationSourceResult.Status.FAILED;
+            }
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("reassignment-metadata",
+                        sourceStatus, null, detail, startedAt, Instant.now()));
+            }
+            return evidence;
+        }
+    }
+
+    static ReassignmentEvidence mapReassignments(
+            Map<TopicPartition, PartitionReassignment> raw, Instant observedAt) {
+        if (raw == null) {
+            throw new IllegalArgumentException("Kafka returned a null partition reassignment response");
+        }
+        Map<PartitionRef, ReassignmentEvidence.ReplicaReassignment> mapped = new LinkedHashMap<>();
+        for (Map.Entry<TopicPartition, PartitionReassignment> entry : raw.entrySet()) {
+            TopicPartition topicPartition = entry.getKey();
+            PartitionReassignment reassignment = entry.getValue();
+            if (topicPartition == null || topicPartition.topic() == null
+                    || topicPartition.topic().isBlank() || topicPartition.partition() < 0
+                    || reassignment == null || reassignment.replicas() == null
+                    || reassignment.addingReplicas() == null
+                    || reassignment.removingReplicas() == null) {
+                throw new IllegalArgumentException("Kafka returned malformed partition reassignment metadata");
+            }
+            ReassignmentEvidence.ReplicaReassignment value;
+            try {
+                value = new ReassignmentEvidence.ReplicaReassignment(
+                        Set.copyOf(reassignment.replicas()),
+                        Set.copyOf(reassignment.addingReplicas()),
+                        Set.copyOf(reassignment.removingReplicas()));
+            } catch (IllegalArgumentException | NullPointerException exception) {
+                throw new IllegalArgumentException(
+                        "Kafka returned malformed partition reassignment metadata: " + exception.getMessage(),
+                        exception);
+            }
+            PartitionRef reference = new PartitionRef(topicPartition.topic(), topicPartition.partition());
+            if (mapped.put(reference, value) != null) {
+                throw new IllegalArgumentException("Kafka returned duplicate partition reassignment metadata");
+            }
+        }
+        return ReassignmentEvidence.collected(observedAt, mapped);
+    }
+
+    private static ReplicaLogDirectoryEvidence collectLogDirectoryMetadata(
+            AdminApi admin, Instant observedAt, Collection<Node> nodes, int timeoutMs,
+            List<ObservationSourceResult> sourceResults, int attemptIndex, long deadlineNanos)
+            throws InterruptedException {
+        Instant startedAt = Instant.now();
+        List<Integer> brokerIds = nodes.stream().map(Node::id).distinct().sorted().toList();
+        Map<Integer, ReplicaLogDirectoryEvidence.BrokerLogDirectory> brokers = new LinkedHashMap<>();
+        try {
+            Map<Integer, KafkaFuture<Map<String, LogDirDescription>>> futures;
+            try {
+                futures = admin.logDirectoryDescriptions(brokerIds);
+            } catch (RuntimeException exception) {
+                ReplicaLogDirectoryEvidence evidence = logDirectoryFailure(observedAt, exception);
+                addLogDirectorySource(sourceResults, sourceStatusFor(evidence.status()), evidence.detail(),
+                        startedAt, attemptIndex);
+                return evidence;
+            }
+            if (futures == null) {
+                String detail = "Kafka returned a null log-directory response";
+                if (sourceResults != null) {
+                    sourceResults.add(new ObservationSourceResult("log-directory-metadata",
+                            ObservationSourceResult.Status.FAILED, null, detail, startedAt, Instant.now()));
+                }
+                return ReplicaLogDirectoryEvidence.error(observedAt, detail);
+            }
+            for (Integer brokerId : brokerIds) {
+                KafkaFuture<Map<String, LogDirDescription>> future = futures.get(brokerId);
+                if (future == null) {
+                    brokers.put(brokerId, ReplicaLogDirectoryEvidence.BrokerLogDirectory.failed(
+                            brokerId, ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.FAILED,
+                            "Kafka returned no log-directory future for broker " + brokerId));
+                    continue;
+                }
+                BrokerLogOutcome outcome = awaitBrokerLogDirectories(future, timeoutMs, deadlineNanos);
+                if (outcome.directories() != null) {
+                    try {
+                        brokers.put(brokerId, mapLogDirectoryDescriptions(brokerId, outcome.directories()));
+                    } catch (IllegalArgumentException exception) {
+                        brokers.put(brokerId, ReplicaLogDirectoryEvidence.BrokerLogDirectory.failed(
+                                brokerId, ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.FAILED,
+                                "Kafka returned malformed log-directory metadata: "
+                                        + SensitiveValueRedactor.redactText(exception.getMessage())));
+                    }
+                } else {
+                    brokers.put(brokerId, ReplicaLogDirectoryEvidence.BrokerLogDirectory.failed(
+                            brokerId, outcome.status(), outcome.detail()));
+                }
+            }
+            ReplicaLogDirectoryEvidence evidence = aggregateLogDirectoryEvidence(
+                    observedAt, brokers);
+            addLogDirectorySource(sourceResults, sourceStatusFor(evidence.status()),
+                    evidence.detail() == null ? null : evidence.detail(),
+                    startedAt, attemptIndex);
+            return evidence;
+        } catch (InterruptedException exception) {
+            if (sourceResults != null) {
+                sourceResults.add(new ObservationSourceResult("log-directory-metadata",
+                        ObservationSourceResult.Status.FAILED, null,
+                        "DescribeLogDirs was interrupted.", startedAt, Instant.now()));
+            }
+            throw exception;
+        }
+    }
+
+    private static void addLogDirectorySource(List<ObservationSourceResult> sourceResults,
+            ObservationSourceResult.Status status, String detail, Instant startedAt, int attemptIndex) {
+        if (sourceResults == null) return;
+        String evidenceRef = status == ObservationSourceResult.Status.COMPLETE
+                ? "poll-attempt:" + attemptIndex + "/log-directory-metadata" : null;
+        String sourceDetail = detail;
+        if (status != ObservationSourceResult.Status.COMPLETE && status != ObservationSourceResult.Status.PARTIAL
+                && sourceDetail == null) {
+            sourceDetail = "Log-directory collection did not complete.";
+        }
+        sourceResults.add(new ObservationSourceResult("log-directory-metadata",
+                status, evidenceRef, sourceDetail, startedAt, Instant.now()));
+    }
+
+    private static ObservationSourceResult.Status sourceStatusFor(
+            ReplicaLogDirectoryEvidence.CollectionStatus status) {
+        return switch (status) {
+            case COLLECTED -> ObservationSourceResult.Status.COMPLETE;
+            case PARTIAL -> ObservationSourceResult.Status.PARTIAL;
+            case UNSUPPORTED -> ObservationSourceResult.Status.UNSUPPORTED;
+            case UNAVAILABLE -> ObservationSourceResult.Status.UNAVAILABLE;
+            case ERROR -> ObservationSourceResult.Status.FAILED;
+        };
+    }
+
+    private static ReplicaLogDirectoryEvidence logDirectoryFailure(
+            Instant observedAt, Throwable cause) {
+        String detail = cause.getClass().getSimpleName() + ": "
+                + (SensitiveValueRedactor.redactText(cause.getMessage()) == null
+                ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage()));
+        if (cause instanceof UnsupportedVersionException) {
+            return ReplicaLogDirectoryEvidence.unsupported(observedAt, detail);
+        }
+        if (isUnavailableCause(cause)) {
+            return ReplicaLogDirectoryEvidence.unavailable(observedAt, detail);
+        }
+        return ReplicaLogDirectoryEvidence.error(observedAt, detail);
+    }
+
+    private static boolean isUnavailableCause(Throwable cause) {
+        return cause instanceof BrokerNotAvailableException
+                || cause instanceof LeaderNotAvailableException
+                || cause instanceof TimeoutException
+                || cause instanceof org.apache.kafka.common.errors.TimeoutException
+                || cause instanceof DisconnectException
+                || cause instanceof NetworkException;
+    }
+
+    private record BrokerLogOutcome(
+            Map<String, LogDirDescription> directories,
+            ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status status,
+            String detail) { }
+
+    private static BrokerLogOutcome awaitBrokerLogDirectories(
+            KafkaFuture<Map<String, LogDirDescription>> future, int timeoutMs, long deadlineNanos)
+            throws InterruptedException {
+        Throwable lastFailure = null;
+        for (int attempt = 1; attempt <= MAX_REQUEST_ATTEMPTS; attempt++) {
+            long remainingNanos = deadlineNanos == Long.MAX_VALUE
+                    ? TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+                    : deadlineNanos - System.nanoTime();
+            if (remainingNanos <= 0) {
+                lastFailure = new TimeoutException("Overall investigation deadline expired");
+                break;
+            }
+            long waitMs = Math.max(1, Math.min(timeoutMs,
+                    TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+            try {
+                Map<String, LogDirDescription> value = future.get(waitMs, TimeUnit.MILLISECONDS);
+                if (value == null) {
+                    return new BrokerLogOutcome(null,
+                            ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.FAILED,
+                            "Kafka returned a null log-directory response");
+                }
+                return new BrokerLogOutcome(value,
+                        ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.COLLECTED, null);
+            } catch (InterruptedException exception) {
+                throw exception;
+            } catch (ExecutionException | TimeoutException exception) {
+                Throwable cause = exception instanceof ExecutionException && exception.getCause() != null
+                        ? exception.getCause() : exception;
+                lastFailure = cause;
+                boolean retryable = exception instanceof TimeoutException || cause instanceof RetriableException;
+                if (!retryable || attempt == MAX_REQUEST_ATTEMPTS) break;
+                long backoff = INITIAL_BACKOFF_MS << (attempt - 1);
+                long remaining = deadlineNanos == Long.MAX_VALUE
+                        ? Long.MAX_VALUE : deadlineNanos - System.nanoTime();
+                if (remaining <= TimeUnit.MILLISECONDS.toNanos(backoff)) {
+                    lastFailure = new TimeoutException(
+                            "Overall investigation deadline expired during retry backoff");
+                    break;
+                }
+                Thread.sleep(backoff);
+            } catch (RuntimeException exception) {
+                lastFailure = exception;
+                if (!(exception instanceof RetriableException) || attempt == MAX_REQUEST_ATTEMPTS) break;
+                long backoff = INITIAL_BACKOFF_MS << (attempt - 1);
+                long remaining = deadlineNanos == Long.MAX_VALUE
+                        ? Long.MAX_VALUE : deadlineNanos - System.nanoTime();
+                if (remaining <= TimeUnit.MILLISECONDS.toNanos(backoff)) {
+                    lastFailure = new TimeoutException(
+                            "Overall investigation deadline expired during retry backoff");
+                    break;
+                }
+                Thread.sleep(backoff);
+            }
+        }
+        Throwable cause = lastFailure == null ? new IllegalStateException("unknown failure") : lastFailure;
+        String detail = cause.getClass().getSimpleName() + ": "
+                + (SensitiveValueRedactor.redactText(cause.getMessage()) == null
+                ? "no message returned" : SensitiveValueRedactor.redactText(cause.getMessage()));
+        ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status status;
+        if (cause instanceof UnsupportedVersionException) {
+            status = ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.UNSUPPORTED;
+        } else if (isUnavailableCause(cause)) {
+            status = ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.UNAVAILABLE;
+        } else {
+            status = ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.FAILED;
+        }
+        return new BrokerLogOutcome(null, status, detail);
+    }
+
+    static ReplicaLogDirectoryEvidence.BrokerLogDirectory mapLogDirectoryDescriptions(
+            int brokerId, Map<String, LogDirDescription> directories) {
+        if (directories == null) {
+            throw new IllegalArgumentException("Kafka returned a null broker log-directory map");
+        }
+        Map<String, ReplicaLogDirectoryEvidence.LogDirectory> mapped = new LinkedHashMap<>();
+        for (Map.Entry<String, LogDirDescription> entry : directories.entrySet()) {
+            String path = entry.getKey();
+            LogDirDescription description = entry.getValue();
+            if (path == null || path.isBlank() || description == null || description.replicaInfos() == null) {
+                throw new IllegalArgumentException("Kafka returned malformed log-directory metadata");
+            }
+            Map<PartitionRef, ReplicaLogDirectoryEvidence.ReplicaLogState> replicas = new LinkedHashMap<>();
+            for (Map.Entry<TopicPartition, ReplicaInfo> replicaEntry
+                    : description.replicaInfos().entrySet()) {
+                TopicPartition topicPartition = replicaEntry.getKey();
+                ReplicaInfo replicaInfo = replicaEntry.getValue();
+                if (topicPartition == null || topicPartition.topic() == null
+                        || topicPartition.topic().isBlank() || topicPartition.partition() < 0
+                        || replicaInfo == null || replicaInfo.size() < 0) {
+                    throw new IllegalArgumentException("Kafka returned malformed replica log-directory metadata");
+                }
+                PartitionRef reference = new PartitionRef(
+                        topicPartition.topic(), topicPartition.partition());
+                Long offsetLag = replicaInfo.offsetLag() < 0 ? null : replicaInfo.offsetLag();
+                ReplicaLogDirectoryEvidence.ReplicaLogState state =
+                        new ReplicaLogDirectoryEvidence.ReplicaLogState(
+                                replicaInfo.size(), offsetLag, replicaInfo.isFuture());
+                if (replicas.put(reference, state) != null) {
+                    throw new IllegalArgumentException("Kafka returned duplicate replica log-directory metadata");
+                }
+            }
+            org.apache.kafka.common.errors.ApiException error = description.error();
+            String errorText = null;
+            if (error != null) {
+                String message = SensitiveValueRedactor.redactText(error.getMessage());
+                errorText = error.getClass().getSimpleName()
+                        + (message == null || message.isBlank() ? "" : ": " + message);
+            }
+            java.util.OptionalLong totalBytes = description.totalBytes();
+            java.util.OptionalLong usableBytes = description.usableBytes();
+            mapped.put(path, new ReplicaLogDirectoryEvidence.LogDirectory(
+                    path, error != null, errorText, replicas,
+                    totalBytes.isPresent() && totalBytes.getAsLong() >= 0
+                            ? totalBytes.getAsLong() : null,
+                    usableBytes.isPresent() && usableBytes.getAsLong() >= 0
+                            ? usableBytes.getAsLong() : null));
+        }
+        return ReplicaLogDirectoryEvidence.BrokerLogDirectory.collected(brokerId, mapped);
+    }
+
+    private static ReplicaLogDirectoryEvidence aggregateLogDirectoryEvidence(
+            Instant observedAt,
+            Map<Integer, ReplicaLogDirectoryEvidence.BrokerLogDirectory> brokers) {
+        boolean anyCollected = brokers.values().stream().anyMatch(broker ->
+                broker.status() == ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.COLLECTED);
+        long failedBrokers = brokers.values().stream().filter(broker ->
+                broker.status() != ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.COLLECTED).count();
+        long offlineDirectories = brokers.values().stream()
+                .filter(broker -> broker.status()
+                        == ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.COLLECTED)
+                .flatMap(broker -> broker.logDirectories().values().stream())
+                .filter(ReplicaLogDirectoryEvidence.LogDirectory::offline)
+                .count();
+        if (anyCollected) {
+            if (failedBrokers == 0 && offlineDirectories == 0) {
+                return ReplicaLogDirectoryEvidence.collected(observedAt, brokers);
+            }
+            String detail = "Partial log-directory collection: failedBrokers=" + failedBrokers
+                    + ", offlineDirectories=" + offlineDirectories;
+            return ReplicaLogDirectoryEvidence.partial(observedAt, brokers, detail);
+        }
+        boolean allUnsupported = brokers.values().stream().allMatch(broker ->
+                broker.status() == ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.UNSUPPORTED);
+        if (allUnsupported) {
+            return ReplicaLogDirectoryEvidence.unsupported(observedAt,
+                    "DescribeLogDirs is not supported by the broker or client");
+        }
+        boolean allUnavailable = brokers.values().stream().allMatch(broker ->
+                broker.status() == ReplicaLogDirectoryEvidence.BrokerLogDirectory.Status.UNAVAILABLE);
+        if (allUnavailable) {
+            return ReplicaLogDirectoryEvidence.unavailable(observedAt,
+                    "Log directories were unavailable for every broker");
+        }
+        String detail = brokers.values().stream()
+                .map(broker -> "broker " + broker.brokerId() + ": " + broker.detail())
+                .sorted().collect(java.util.stream.Collectors.joining("; "));
+        return ReplicaLogDirectoryEvidence.error(observedAt,
+                "Log-directory collection failed: " + detail);
+    }
+
     static MetadataQuorumEvidence mapMetadataQuorum(QuorumInfo info, Instant observedAt) {
         if (info == null || info.voters() == null || info.observers() == null
                 || info.voters().isEmpty()
@@ -630,6 +1039,23 @@ public final class KafkaMetadataSnapshotCollector {
             Map<String, TopicDescription> descriptions,
             FeatureMetadataEvidence featureMetadataEvidence,
             MetadataQuorumEvidence metadataQuorumEvidence) {
+        return toSnapshot(clusterId, observedAt, nodes, descriptions, featureMetadataEvidence,
+                metadataQuorumEvidence,
+                ReassignmentEvidence.unavailable(observedAt,
+                        "Partition reassignment evidence was not supplied to the snapshot mapper"),
+                ReplicaLogDirectoryEvidence.unavailable(observedAt,
+                        "Log-directory evidence was not supplied to the snapshot mapper"));
+    }
+
+    static ClusterMetadataSnapshot toSnapshot(
+            String clusterId,
+            Instant observedAt,
+            Collection<Node> nodes,
+            Map<String, TopicDescription> descriptions,
+            FeatureMetadataEvidence featureMetadataEvidence,
+            MetadataQuorumEvidence metadataQuorumEvidence,
+            ReassignmentEvidence reassignmentEvidence,
+            ReplicaLogDirectoryEvidence logDirectoryEvidence) {
 
         if (nodes == null || nodes.isEmpty() || descriptions == null) {
             throw new IllegalArgumentException("Kafka metadata collections are required");
@@ -732,6 +1158,7 @@ public final class KafkaMetadataSnapshotCollector {
 
         return new ClusterMetadataSnapshot(
                 clusterId, observedAt, brokerIds, partitions, brokerRacks,
-                featureMetadataEvidence, metadataQuorumEvidence);
+                featureMetadataEvidence, metadataQuorumEvidence,
+                reassignmentEvidence, logDirectoryEvidence);
     }
 }
